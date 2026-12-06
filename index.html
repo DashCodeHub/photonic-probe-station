@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A Silicon-Photonics Probe Station on a University Budget</title>
+<meta name="description" content="An interactive, to-scale 3D model of a silicon-photonics probe station built from catalog parts, and the design choices that kept its cost down.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one-screen instrument console. Section tabs across the top, 3D bench in the center, parts and layers on the left, details on the right.
+   A section page fades the rest of the bench and lists its parts. A part page isolates one part and numbers its ports. */
+:root{
+  --bg:#eef0f3; --panel:#f8f9fb; --panel-2:#ffffff; --line:#d3d8e0; --fg:#18202b; --muted:#5b6675;
+  --accent:#2563c9; --accent-fg:#ffffff; --stage:#dfe3e9; --floor:#c9ced6;
+  --ok:#1f8a4c; --pend:#b26a00; --add:#c2371f; --cust:#6d4bc4; --opt:#6b7480;
+  --f-display:"Space Grotesk","Inter",system-ui,sans-serif; --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#10141a; --panel:#171c24; --panel-2:#1d232d; --line:#2c3542; --fg:#e7ecf3; --muted:#98a4b5;
+  --accent:#6aa2ff; --accent-fg:#0b1220; --stage:#1b212b; --floor:#2a313c;
+  --ok:#4fc487; --pend:#e6a94a; --add:#ff8a70; --cust:#b39cf5; --opt:#93a0b0; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#10141a; --panel:#171c24; --panel-2:#1d232d; --line:#2c3542; --fg:#e7ecf3; --muted:#98a4b5;
+  --accent:#6aa2ff; --accent-fg:#0b1220; --stage:#1b212b; --floor:#2a313c;
+  --ok:#4fc487; --pend:#e6a94a; --add:#ff8a70; --cust:#b39cf5; --opt:#93a0b0; color-scheme:dark }
+html{-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+img{max-width:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:13px;line-height:1.45;
+  padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-family:var(--f-display);font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em}
+header .sub{color:var(--muted);font-size:12px}
+.views{position:absolute;left:12px;top:10px;right:12px;z-index:2;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.views button{pointer-events:auto}
+.views button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.pages{display:flex;gap:4px;overflow-x:auto;padding-block:6px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line);background:var(--panel);scrollbar-width:thin}
+.pages button{flex:none;white-space:nowrap;border:1px solid transparent;background:none;border-radius:6px;padding:5px 10px;font-size:12.5px;color:var(--muted)}
+.pages button i,.grp-h i{font-style:normal;font-family:var(--f-mono);font-size:11px;margin-right:6px;opacity:.8}
+.pages button:hover{color:var(--fg);border-color:var(--line)}
+.pages button[aria-current="page"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.views button,.tabs button{border:1px solid var(--line);background:var(--panel-2);border-radius:6px;padding:5px 10px;font-size:12px}
+.views button:hover,.tabs button:hover{border-color:var(--accent)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:270px minmax(0,1fr) 330px}
+aside{background:var(--panel);overflow:auto;min-width:0}
+#left{border-right:1px solid var(--line)} #right{border-left:1px solid var(--line)}
+.sec{padding:12px 14px;border-bottom:1px solid var(--line)}
+.sec h2{font-family:var(--f-display);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.layers{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+.layers label{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.sw{width:14px;height:4px;border-radius:2px;flex:none}
+.grp{margin-top:10px}.grp:first-child{margin-top:0}
+.grp-h{display:flex;align-items:center;width:100%;text-align:left;border:0;background:none;padding:2px 0;font-size:12px;font-weight:600;margin-bottom:3px}
+.grp-h span{margin-left:auto;color:var(--muted)}
+.grp-h:hover,.grp-h.cur,.grp-h:hover span,.grp-h.cur span{color:var(--accent)}
+.part{display:flex;align-items:center;gap:7px;width:100%;text-align:left;border:1px solid transparent;background:none;padding:2px 6px;border-radius:5px;font-size:12px}
+.part:hover,.part.hov{background:var(--panel-2);border-color:var(--accent)} .part.sel{background:var(--accent);color:var(--accent-fg)}
+.dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--muted);opacity:.7}
+
+#stage{position:relative;min-width:0;min-height:0;background:var(--stage);overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%}
+#tip{position:absolute;pointer-events:none;background:var(--panel-2);border:1px solid var(--accent);border-radius:6px;padding:4px 8px;font-size:12px;white-space:nowrap;transform:translate(14px,14px);z-index:3}
+#tip b{font-weight:600;display:block} #tip span{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.tag{position:absolute;pointer-events:none;font-size:10.5px;background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;transform:translate(-50%,-130%);white-space:nowrap}
+#hint{position:absolute;left:12px;bottom:10px;font-size:11.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.tabs{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:11px}
+#info h3{font-family:var(--f-display);font-size:16px;margin:0 0 4px;font-weight:600}
+.mono{font-family:var(--f-mono);font-size:12px}
+dl{display:grid;grid-template-columns:76px 1fr;gap:4px 8px;margin:10px 0}
+dt{color:var(--muted)} dd{margin:0}
+.conn{display:flex;gap:7px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:3px 0;font-size:12px}
+.conn:hover{color:var(--accent)}
+.find{border:1px solid var(--line);background:var(--panel-2);border-radius:8px;padding:9px 11px;margin-bottom:8px;width:100%;text-align:left;display:block}
+.find:hover{border-color:var(--accent)}
+.find b{display:block;font-weight:600;margin-bottom:2px}
+.find .k{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.k-fix{color:var(--add)}.k-check{color:var(--pend)}.k-add{color:var(--cust)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+p.note{color:var(--muted);font-size:12px;margin:8px 0 0}
+/* section and part pages */
+.phead h3{font-family:var(--f-display);font-size:18px;font-weight:600;margin:2px 0 6px;text-wrap:balance}
+.eyebrow{font-family:var(--f-mono);font-size:11px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.about{margin:0 0 10px;max-width:60ch}
+.stats,.acts{display:flex;flex-wrap:wrap;gap:6px}
+.pcard{border:1px solid var(--line);background:var(--panel-2);border-radius:8px;padding:10px 11px;margin-bottom:8px;cursor:pointer}
+.pcard:hover{border-color:var(--accent)} .pcard.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.pcard h4{font-size:13px;font-weight:600;margin:0;display:flex;gap:7px;align-items:center}
+.pcard .mono{margin:2px 0 6px;color:var(--muted);font-size:11.5px}
+.pcard p{margin:0 0 6px}
+.pcard .meta,.pcard .pnote{color:var(--muted);font-size:11.5px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 11px;font-size:12px}
+.btn:hover{border-color:var(--accent)} .btn.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.extras{margin:0;padding:0;list-style:none}
+.extras li{padding:7px 0;border-top:1px solid var(--line)} .extras li:first-child{border-top:0;padding-top:0}
+.extras b{font-weight:600;display:flex;gap:7px;align-items:center} .extras small{display:block;color:var(--muted);font-size:11.5px}
+.crumb,.lnk{border:0;background:none;padding:0;color:var(--accent)}
+.crumb{display:block;margin-bottom:8px;font-size:12px} .lnk{text-decoration:underline;text-underline-offset:2px;text-align:left}
+.dim{color:var(--muted)}
+.pb{position:absolute;z-index:2;transform:translate(-50%,-50%);min-width:20px;height:20px;border-radius:10px;border:2px solid var(--c,var(--muted));background:var(--panel-2);color:var(--fg);
+  font-family:var(--f-mono);font-size:10.5px;line-height:16px;text-align:center;padding:0 3px;font-variant-numeric:tabular-nums}
+.pb.free{border-style:dashed;color:var(--muted)}
+.pb.on{box-shadow:0 0 0 3px var(--accent);z-index:3}
+.prow{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start;width:100%;text-align:left;border:1px solid transparent;border-radius:6px;background:none;padding:5px 6px;font-size:12px}
+button.prow:hover,.prow.on{background:var(--panel-2);border-color:var(--accent)}
+.prow small{display:block;color:var(--muted);font-size:11.5px}
+.prow .pb{position:static;transform:none;display:inline-block}
+@media (max-width:900px){
+  .app{height:auto} main{display:flex;flex-direction:column}
+  #stage{height:62vh;order:-1} #right{order:0} #left{order:1} aside{border:0;border-top:1px solid var(--line);overflow:visible}
+  .sec,.tabs{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+}
+/* page = the model (one screen tall) followed by the write-up */
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+header #toPost{margin-left:auto;white-space:nowrap}
+.post{background:var(--panel-2);border-top:1px solid var(--line);font-size:17px;line-height:1.65;
+  padding-block:64px 88px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.post>*{max-width:720px;margin-left:auto;margin-right:auto}
+.post .eyebrow{font-size:12px;margin:0 auto 10px}
+.post h1{font-family:var(--f-display);font-size:clamp(28px,4.4vw,40px);line-height:1.12;letter-spacing:-.02em;font-weight:600;margin-top:0;margin-bottom:18px;text-wrap:balance}
+.post h2{font-family:var(--f-display);font-size:23px;line-height:1.25;letter-spacing:-.01em;font-weight:600;margin-top:52px;margin-bottom:12px;text-wrap:balance}
+.post p{margin-top:0;margin-bottom:16px}
+.post .lede{font-size:19.5px;line-height:1.55}
+.post .status{font-size:14.5px;line-height:1.5;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin-top:22px}
+.post ul,.post ol{padding-left:1.25em;margin-top:0;margin-bottom:16px}
+.post li{margin-bottom:9px}
+.post li::marker{color:var(--muted)}
+.post ol.choices{list-style:none;padding:0;counter-reset:c}
+.post ol.choices li{counter-increment:c;display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 10px;margin-bottom:18px}
+.post ol.choices li::before{content:counter(c);font-family:var(--f-mono);font-size:13px;color:var(--accent);border:1px solid var(--line);border-radius:50%;width:28px;height:28px;display:grid;place-items:center;margin-top:1px}
+.post ol.choices b{display:block;font-weight:600}
+.post a,.post .lnk{color:var(--accent);font:inherit}
+.post .tw{overflow-x:auto}
+.post table{border-collapse:collapse;width:100%;min-width:520px;font-size:14.5px;line-height:1.45}
+.post th,.post td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+.post th{font-family:var(--f-display);font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.post td:first-child{font-weight:600;white-space:nowrap}
+.post td i{font-style:normal;font-family:var(--f-mono);font-size:12px;color:var(--muted);margin-right:8px}
+.shares{display:grid;gap:9px;margin-top:6px;margin-bottom:10px}
+.shares div{display:grid;grid-template-columns:minmax(0,13.5em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14.5px}
+.shares i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--accent)}
+.shares b{font-family:var(--f-mono);font-weight:500;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.post .cap{font-size:13.5px;color:var(--muted)}
+.post .end{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:14.5px;color:var(--muted)}
+@media (max-width:560px){.post{font-size:16px;padding-block:44px 64px}.post .lede{font-size:18px}.shares div{grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3em}}
+@media (max-width:900px){.app{height:auto}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<header>
+  <div><h1>Photonic Probe Station</h1><div class="sub">A silicon-photonics test bench for a university lab, with every part and cable placed to scale. Click anything.</div></div>
+  <button class="btn" id="toPost" type="button">Read the write-up ↓</button>
+</header>
+<nav class="pages" id="pages" aria-label="Sections"></nav>
+<main>
+  <aside id="left">
+    <div class="sec"><h2>Layers</h2><div class="layers" id="layers"></div></div>
+    <div class="sec"><h2>Components</h2><div id="parts"></div></div>
+  </aside>
+  <div id="stage"><div class="views" id="views"></div><div id="tip" hidden></div><div id="hint">Drag to orbit · scroll to zoom · right-drag to pan · click for details · double-click to inspect</div></div>
+  <aside id="right">
+    <div class="tabs" id="rtabs" role="tablist"><button id="tabInfo" role="tab" aria-selected="true">Selection</button><button id="tabFind" role="tab" aria-selected="false">Design findings <span id="nfind"></span></button></div>
+    <div class="sec" id="info"></div>
+    <div class="sec" id="finds" hidden></div>
+    <div id="pagebody" hidden></div>
+  </aside>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+<script>
+(function(){
+const stage=document.getElementById('stage');
+if(!window.THREE){stage.insertAdjacentHTML('beforeend','<p style="padding:20px">The 3D library did not load.</p>');return;}
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const D2R=Math.PI/180;
+
+/* ---------- renderer ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.62;
+stage.insertBefore(renderer.domElement,stage.firstChild);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(38,1,5,20000);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=Math.PI*.6;controls.minDistance=30;controls.maxDistance=9000;
+try{const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new THREE.RoomEnvironment(),.04).texture;}catch(e){}
+scene.add(new THREE.HemisphereLight(0xffffff,0x70757f,.12));
+const key=new THREE.DirectionalLight(0xfff6ea,.75);key.position.set(-900,1800,1100);key.castShadow=true;
+key.shadow.mapSize.set(4096,4096);const sc=key.shadow.camera;sc.left=-1700;sc.right=1900;sc.top=1300;sc.bottom=-1500;sc.near=100;sc.far=5000;key.shadow.bias=-.0004;key.shadow.normalBias=.6;scene.add(key);
+const fill=new THREE.DirectionalLight(0xdfe8ff,.15);fill.position.set(1200,700,-900);scene.add(fill);
+
+/* ---------- materials ---------- */
+const mat=(c,m,r,x)=>new THREE.MeshStandardMaterial(Object.assign({color:c,metalness:m,roughness:r,envMapIntensity:.75},x||{}));
+const M={black:mat(0x1c1d21,.55,.5),blackMatte:mat(0x151618,.1,.9),alu:mat(0xc3c6cc,.85,.38),dAlu:mat(0x6d7178,.8,.42),steel:mat(0xa5a9b0,.9,.3),
+ red:mat(0xb1202b,.45,.45),gold:mat(0xd2aa3f,.95,.3),brass:mat(0xb8973f,.9,.38),pcb:mat(0x1f6b3e,.2,.6),pcbD:mat(0x12372a,.2,.6),
+ chip:mat(0x39445e,.85,.18),glass:new THREE.MeshPhysicalMaterial({color:0xdbeeff,metalness:0,roughness:.05,transparent:true,opacity:.45}),
+ bench:mat(0xbfc3c9,.35,.55),panelD:mat(0x2a2d33,.3,.55),rubber:mat(0x222326,0,.95),white:mat(0xf1f2f4,.05,.7),custom:mat(0xb9a57a,.8,.42),
+ screen:mat(0x0d1a2a,.1,.3,{emissive:0x1d5fa8,emissiveIntensity:.7}),led:mat(0x113311,.1,.4,{emissive:0x33dd66,emissiveIntensity:1}),
+ lens:mat(0x101216,.3,.35),ring:mat(0x9c1b22,.3,.5),blue:mat(0x3b6ea8,.4,.5),frame:mat(0x26282d,.5,.5),shelf:mat(0x8d9199,.6,.5),
+ bootG:mat(0x2f9e5a,0,.8),bootB:mat(0x2c5fb8,0,.8),tubeB:mat(0x3f84e0,0,.6)};
+const mesh=(geo,m)=>{const o=new THREE.Mesh(geo,m);o.castShadow=true;o.receiveShadow=true;return o;};
+/* bx: box whose bottom sits at y0. Edges are rounded so they catch light like machined parts. */
+function bx(g,w,h,d,m,x,y0,z){const s=Math.min(w,h,d);const geo=(THREE.RoundedBoxGeometry&&s>=3)?new THREE.RoundedBoxGeometry(w,h,d,2,Math.min(1.4,s*.16)):new THREE.BoxGeometry(w,h,d);
+  const o=mesh(geo,m);o.position.set(x||0,(y0||0)+h/2,z||0);g.add(o);return o;}
+/* cy: cylinder centered at x,y,z along an axis */
+function cy(g,r,len,m,x,y,z,ax,r2){const o=mesh(new THREE.CylinderGeometry(r2==null?r:r2,r,len,28),m);if(ax==='x')o.rotation.z=-Math.PI/2;else if(ax==='z')o.rotation.x=Math.PI/2;o.position.set(x,y,z);g.add(o);return o;}
+function tube(g,pts,r,m,seg){const c=new THREE.CatmullRomCurve3(pts.map(p=>V(p[0],p[1],p[2])),false,'centripetal');const o=mesh(new THREE.TubeGeometry(c,seg||48,r,10,false),m);g.add(o);return o;}
+function feet(g,w,d){[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(q=>cy(g,7,6,M.rubber,q[0]*(w/2-14),3,q[1]*(d/2-14)));}
+/* decal: a plain part-number label */
+function decal(g,txt,w,x,y,z,face,dark){const c=document.createElement('canvas');c.width=256;c.height=64;const k=c.getContext('2d');k.font='600 34px ui-monospace,Menlo,Consolas,monospace';k.textAlign='center';k.textBaseline='middle';
+  k.fillStyle=dark?'rgba(25,28,34,.85)':'rgba(235,238,243,.9)';k.fillText(txt,128,34);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;
+  const o=new THREE.Mesh(new THREE.PlaneGeometry(w,w/4),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  if(face==='top')o.rotation.x=-Math.PI/2;else if(face==='+x')o.rotation.y=Math.PI/2;else if(face==='-x')o.rotation.y=-Math.PI/2;else if(face==='-z')o.rotation.y=Math.PI;
+  o.position.set(x,y,z);o.userData.decal=true;g.add(o);return o;}
+
+/* ---------- registry ---------- */
+const comps={},order=[];
+function add(id,meta,pos,build,rot){const g=new THREE.Group();g.position.set(pos[0],pos[1],pos[2]);if(rot){g.rotation.set(rot[0]||0,rot[1]||0,rot[2]||0);}
+  const ports={};build(g,ports);scene.add(g);g.updateMatrixWorld(true);g.traverse(o=>{o.userData.comp=id;});
+  comps[id]=Object.assign({id,g,ports,wires:[]},meta);order.push(id);return g;}
+function port(id,name){const c=comps[id],p=c.ports[name];const w=c.g.localToWorld(V(p.p[0],p.p[1],p.p[2]));const q=new THREE.Quaternion();c.g.getWorldQuaternion(q);
+  const d=V(p.d[0],p.d[1],p.d[2]).applyQuaternion(q).normalize();return {p:w,d};}
+const P=(p,d)=>({p,d});
+
+/* ---------- room, table ---------- */
+const FLOOR=-800;
+const floorMat=mat(0xc9ced6,0,.95);const floor=mesh(new THREE.PlaneGeometry(9000,9000),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=FLOOR;floor.castShadow=false;scene.add(floor);
+function holeTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#b9bcc1';x.fillRect(0,0,64,64);
+  for(let i=0;i<64;i+=2){x.fillStyle='rgba(255,255,255,'+(.02+.04*Math.random())+')';x.fillRect(0,i,64,1);}
+  x.fillStyle='#3c3f45';x.beginPath();x.arc(32,32,7,0,7);x.fill();x.fillStyle='#17181b';x.beginPath();x.arc(32,32,5,0,7);x.fill();
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(72,48);t.anisotropy=renderer.capabilities.getMaxAnisotropy();t.encoding=THREE.sRGBEncoding;return t;}
+add('table',{name:'Optical table + isolation legs',part:'B90150N sealed-hole breadboard (900 × 1500 × 110 mm) on PFA51502 active isolation frame',vendor:'Thorlabs',group:'Bench & safety',status:'locked',
+ role:'Rigid, vibration-isolated base for sub-micron fiber coupling.',note:'M6 holes on a 25 mm grid; the sealed holes keep dropped screws and spills out of the core. Drawn here at 1800 × 1200 mm, the first layout.'},[0,0,0],g=>{
+  const top=mat(0xffffff,.7,.45,{map:holeTex()});const side=M.black;
+  const t=mesh(new THREE.BoxGeometry(1800,60,1200),[side,side,top,side,side,side]);t.position.y=-30;g.add(t);
+  [[-720,-440],[720,-440],[-720,440],[720,440]].forEach(q=>{cy(g,85,560,M.black,q[0],FLOOR+280,q[1]);cy(g,95,120,M.blue,q[0],FLOOR+620,q[1]);cy(g,70,60,M.dAlu,q[0],-90,q[1]);});
+  bx(g,1440,40,40,M.frame,0,FLOOR+200,-440);bx(g,1440,40,40,M.frame,0,FLOOR+200,440);bx(g,40,40,880,M.frame,-720,FLOOR+200,0);bx(g,40,40,880,M.frame,720,FLOOR+200,0);
+});
+add('air',{name:'Compressed-air source',part:'PTA522 compressor (115 V, regulator and filter built in)',vendor:'Thorlabs',group:'Bench & safety',status:'locked',role:'Feeds the pneumatic isolation legs.',note:'Sits on the floor so its vibration does not reach the table.'},[-560,FLOOR,0],(g,p)=>{
+  cy(g,95,330,M.blue,0,110,0,'x');bx(g,150,90,130,M.black,0,205,0);cy(g,22,20,M.steel,60,305,0);[-120,120].forEach(x=>bx(g,20,16,170,M.black,x,0,0));});
+
+/* ---------- chip stack ---------- */
+add('hdr50',{name:'Motorized rotation stage',part:'HDR50/M',vendor:'Thorlabs',group:'Chip stage',status:'locked',
+ role:'Rotates the whole chip stack (theta) to square the grating-coupler row to the fiber array. Rotation only, no tilt.',note:'44 mm tall, 50 kg load. Driven by the UMC1 controller. Footprint and motor placement here are approximate.'},[0,0,0],(g,p)=>{
+  bx(g,140,38,140,M.black,0,0,0);cy(g,52,6,M.dAlu,0,41,0);cy(g,25,.6,M.blackMatte,0,44.3,0);
+  for(let i=0;i<36;i++){const a=i/36*Math.PI*2,l=i%3?3:6;const t=mesh(new THREE.BoxGeometry(.8,.3,l),M.white);t.position.set(Math.sin(a)*(51-l/2),44.1,Math.cos(a)*(51-l/2));t.rotation.y=a;g.add(t);}
+  [[-58,-58],[58,-58],[-58,58],[58,58]].forEach(q=>cy(g,4,2,M.steel,q[0],38.6,q[1]));
+  bx(g,50,44,95,M.black,-42,0,-115);cy(g,9,10,M.steel,-42,22,-166,'z');decal(g,'HDR50',34,48,38.5,56,'top');p.motor=P([-42,22,-171],[0,0,-1]);});
+add('adapter',{name:'Adapter plate',part:'NR360SP9/M',vendor:'Thorlabs',group:'Chip stage',status:'locked',
+ role:'Gives the rotation stage a tapped-hole top for the temperature stage to bolt to.',note:'Shape and the 10 mm thickness are estimates. The plate and the temperature stage both have tapped holes, so a thin joining plate with clearance holes goes between them.'},[0,44,0],g=>{cy(g,50,10,M.dAlu,0,5,0);
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;cy(g,2.6,.6,M.blackMatte,Math.sin(a)*40,10.1,Math.cos(a)*40);}});
+add('ptc1',{name:'Temperature-controlled breadboard',part:'PTC1/M',vendor:'Thorlabs',group:'Chip stage',status:'locked',
+ role:'Holds the chip at a set temperature, 5 to 45 °C, stable to 0.1 °C. The TEC and its controller are built in and it is air-cooled, so there is no chiller.',note:'127 × 101.6 × 62.5 mm. Drawn shifted 25 mm so the chip sits on the rotation axis with the vacuum mount near the fiber-side edge. Connector and fan positions are approximate.'},[25,54,0],(g,p)=>{
+  bx(g,101.6,50,127,M.black,0,0,0);bx(g,101.6,12.5,127,M.dAlu,0,50,0);
+  for(let i=-3;i<=3;i++)for(let j=-4;j<=4;j++)cy(g,1.6,.4,M.blackMatte,i*12.5,62.6,j*12.5);
+  bx(g,46,22,1,M.screen,-14,18,63.6);cy(g,7,3,M.dAlu,28,29,65,'z');decal(g,'PTC1',34,0,6,63.8,'+z');
+  for(let i=-3;i<=3;i++)bx(g,1,26,5,M.blackMatte,-50.9,12,i*12);
+  bx(g,2,7,10,M.steel,51,16.5,12);bx(g,2,9,9,M.steel,51,15.5,0);p.usb=P([52,20,12],[1,0,0]);p.pwr=P([52,20,0],[1,0,0]);});
+add('hwv',{name:'Bare-chip vacuum mount',part:'HWV3 (10 × 10 mm platform); HWV5 (5 × 5 mm) swaps in',vendor:'Thorlabs',group:'Chip stage',status:'locked',
+ role:'Holds the bare chip down by vacuum on a small raised platform.',note:'Size and the position of the hose barb are approximate. One tube runs straight to the pump, with no manifold.'},[0,116.5,0],(g,p)=>{
+  bx(g,40,6,26,M.alu,8,0,0);bx(g,10,9.5,10,M.alu,0,6,0);cy(g,1,.2,M.blackMatte,0,15.5,0);cy(g,2.4,10,M.brass,30,3,-19,'x');p.vac=P([36,3,-19],[1,0,0]);});
+const CHIP_Y=44+10+62.5+15.5+.7;
+add('chip',{name:'Bare chip',part:'Photonic die under test',vendor:'Foundry (SiEPIC, CORNERSTONE and others)',group:'Chip interface',status:'locked',
+ role:'Tested bare. Fibers couple from above through the grating couplers, and probes land on the pads.',note:'The probes, their positioners and the raised platforms are not drawn.'},[0,132,0],g=>{bx(g,6,.7,6,M.chip,0,0,0);});
+add('anchor',{name:'Cable strain-relief post',part:'Ø12.7 mm post + clamp bar',vendor:'Thorlabs',group:'Chip stage',status:'locked',
+ role:'Takes the pull of the vacuum tube and the two temperature-stage cables so they do not drag on the rotating stack.',note:''},[160,0,-130],g=>{cy(g,18,10,M.black,0,5,0);cy(g,6.3,50,M.steel,0,35,0);bx(g,76,8,22,M.black,0,58,0);});
+
+/* ---------- fiber side ---------- */
+const RISE=25;
+add('riser',{name:'Riser under the fiber stage',part:'Breadboard riser or spacer plate, about 25 mm',vendor:'Any',group:'Fiber positioning',status:'locked',
+ role:'Lifts the fiber stage so the array meets the chip, which now sits about 132 mm above the table on the temperature stage.',note:'The height comes from the catalog drawings of both stacks and is an estimate.'},[-140,0,0],g=>{bx(g,100,RISE,80,M.dAlu,0,0,0);});
+add('max311',{name:'Motorized 3-axis stage with piezos',part:'MAX381/M (stepper drives, closed-loop piezos)',vendor:'Thorlabs',group:'Fiber positioning',status:'locked',
+ role:'Moves the fiber array in X, Y, Z. 4 mm of stepper travel to reach a device, then 20 µm of closed-loop piezo for the final alignment.',note:'Deck height 62.5 mm. Steppers repeat to 5 µm. Actuator length and which faces they sit on are approximate here; each has a 1 m cable attached.'},[-140,RISE,0],(g,p)=>{
+  bx(g,92,9,72,M.black,0,0,0);bx(g,64,51,64,M.black,0,9,0);bx(g,60,2.5,60,M.dAlu,0,60,0);
+  /* three stepper actuators: one on the back face, two on the front */
+  cy(g,7,16,M.steel,-40,22,15,'x');bx(g,72,26,26,M.black,-84,9,15);cy(g,4,5,M.rubber,-112,22,29,'z');p.st1=P([-112,22,28],[0,0,1]);
+  cy(g,7,16,M.steel,-15,38,40,'z');bx(g,26,26,72,M.black,-15,25,84);p.st2=P([-15,38,120],[0,0,1]);
+  cy(g,7,16,M.steel,15,22,40,'z');bx(g,26,26,72,M.black,15,9,84);p.st3=P([15,22,120],[0,0,1]);
+  bx(g,34,16,8,M.dAlu,0,16,-36);decal(g,'MAX381',40,0,52,32.3,'+z');
+  [-12,-4,4,12].forEach((x,i)=>{cy(g,2.2,6,M.gold,x,24,-43,'z');p[['sg','pz3','pz2','pz1'][i]]=P([x,24,-47],[0,0,-1]);});});
+add('py005',{name:'Pitch / yaw stage',part:'PY005/M (+ PY005A2/M)',vendor:'Thorlabs',group:'Fiber positioning',status:'locked',
+ role:'Sets the array tilt once so all 8 fibers are level with the chip.',note:'Thorlabs shows this same stack (PY005/M, PY005A2/M base, MMP1/M top plate) on a NanoMax stage.'},[-140,62.5+RISE,0],g=>{
+  bx(g,58,12,58,M.black,0,0,0);bx(g,54,10,54,M.dAlu,0,12.5,0);bx(g,60,8,60,M.black,0,24,0);cy(g,3,10,M.steel,-33,18,20,'x');cy(g,3,10,M.steel,-33,18,-20,'x');cy(g,3,10,M.steel,20,18,33,'z');});
+add('holder',{name:'Fiber-array holder + arm',part:'Thorlabs HFLA3 array head + HFL4 adjustable base',vendor:'Thorlabs',group:'Fiber positioning',status:'locked',
+ role:'Grips the quartz block (never the fiber) and hangs it over the chip at 8°.',note:'The HFL4 sets any fiber angle, so it can follow the foundry (8°, 10°, others), and keys straight into the stage. Drawn here as a generic clamp and arm. The arm is drawn about 100 mm long; by the HDR50/M drawing the real reach is nearer 56 mm. The pigtail is clipped on top so its weight never pulls on the block.'},[-140,94.5+RISE,0],(g,p)=>{
+  bx(g,60,4,42,M.alu,0,0,0);bx(g,22,22,26,M.black,18,4,0);
+  const dy=CHIP_Y+4.85-(94.5+RISE),rise=dy+3-15.5,L=Math.hypot(99,rise),a=Math.atan2(rise,99);const arm=bx(g,L,9,12,M.black,78.5,(15.5+dy+3)/2-4.5,0);arm.rotation.z=a;
+  bx(g,11,15,14,M.black,131.5,dy,0);cy(g,2.5,5,M.steel,131.5,dy+17.5,0);
+  bx(g,10,5.5,3,M.dAlu,18,26,4.6);bx(g,10,5.5,3,M.dAlu,18,26,-4.6);bx(g,10,1.2,12.2,M.dAlu,18,31.5,0);});
+add('umc3',{name:'Stepper motor controller',part:'UMC3 (3-channel)',vendor:'Thorlabs',group:'Fiber positioning',status:'locked',role:'Drives the three stepper actuators on the fiber stage from the PC.',
+ note:'Needs its own USB port and mains outlet; neither cable is drawn. The box size here is a guess.'},[-150,0,385],(g,p)=>{
+  feet(g,160,170);bx(g,160,80,170,M.dAlu,0,5,0);bx(g,150,62,2,M.panelD,0,14,85.5);decal(g,'UMC3',50,0,60,86.8,'+z');
+  [-40,0,40].forEach((x,i)=>{bx(g,22,12,5,M.steel,x,39,-87);p['m'+(i+1)]=P([x,45,-88],[0,0,-1]);});});
+add('umc1',{name:'Rotation-stage controller',part:'UMC1 (1-channel) + PAA702 2 m extension cable',vendor:'Thorlabs',group:'Chip stage',status:'locked',role:'Drives the HDR50/M stepper from the PC.',
+ note:'Runs in the same software as the UMC3. Its USB and mains cables are not drawn. The box size here is a guess.'},[-287,0,385],(g,p)=>{
+  feet(g,100,170);bx(g,100,80,170,M.dAlu,0,5,0);bx(g,90,62,2,M.panelD,0,14,85.5);decal(g,'UMC1',50,0,60,86.8,'+z');bx(g,22,12,5,M.steel,0,39,-87);p.motor=P([0,45,-88],[0,0,-1]);});
+add('fau',{name:'8-channel PM fiber array',part:'PM1550, 127 µm pitch, 8° polish, 2 m pigtails',vendor:'Precision Micro-Optics',group:'Light source & fiber',status:'locked',
+ role:'Couples light into and out of the grating couplers. 127 µm pitch, 8° polish, FC/APC fan-out.',note:'Two are bought, one as a spare. The slow axis runs along the fiber row and is aligned to a narrow connector key, so the whole chain stays polarization-maintaining. Block drawn 6 mm wide.'},[0,CHIP_Y+.4,0],(g,p)=>{
+  bx(g,2.5,10,6,M.glass,0,0,0);const lid=mesh(new THREE.BoxGeometry(1,10,6),mat(0xe9edf2,.1,.3,{transparent:true,opacity:.7}));lid.position.set(-1.7,5,0);g.add(lid);
+  cy(g,1.7,12,M.white,0,16,0,null,1.5);p.tail=P([0,22,0],[0,1,0]);},[0,0,8*D2R]);
+add('fanout',{name:'Pigtail break-out',part:'8 × 0.9 mm PM1550 tubes',vendor:'Precision Micro-Optics',group:'Light source & fiber',status:'locked',
+ role:'Where the 8 pigtails separate to their FC/APC connectors. Held on a post beside the fiber stage.',note:''},[-285,0,0],(g,p)=>{cy(g,13,8,M.black,0,4,0);cy(g,5,30+RISE,M.steel,0,23+RISE/2,0);bx(g,24,8,10,M.rubber,0,38+RISE,0);
+  p.in=P([12,42+RISE,0],[1,0,0]);for(let i=1;i<=8;i++)p['o'+i]=P([-12,42+RISE,(i-4.5)*1.1],[-1,0,0]);});
+const SLZ=i=>(i-4.5)*16;
+add('panel',{name:'FC/APC bulkhead panel',part:'8 × Thorlabs ADAFCPMB2 (narrow-key PM sleeve on L-bracket)',vendor:'Thorlabs',group:'Light source & fiber',status:'locked',
+ role:'Fixed patch point for all 8 array channels, so the fragile pigtails are never handled.',note:'One sleeve per channel. Narrow-key sleeves match the array connectors.'},[-440,0,0],(g,p)=>{
+  bx(g,34,6,150,M.black,0,0,0);bx(g,5,58,150,M.alu,0,6,0);
+  for(let i=1;i<=8;i++){const z=SLZ(i);cy(g,4.6,24,M.steel,0,42,z,'x');bx(g,3,11,11,M.steel,3.6,36.5,z);p['a'+i]=P([12,42,z],[1,0,0]);p['b'+i]=P([-12,42,z],[-1,0,0]);
+    if(i>=2&&i<=4)cy(g,3.8,8,M.red,-16,42,z,'x');}
+  cy(g,10,6,M.black,-40,3,-100);cy(g,4,24,M.steel,-40,18,-100);cy(g,5.2,12,M.steel,-40,30,-100,'z');p.park=P([-40,30,-106],[0,0,-1]);});
+add('laser',{name:'Tunable C-band laser',part:'PPCL550 (PM, FC/APC, 17 dBm)',vendor:'Pure Photonics',group:'Light source & fiber',status:'locked',
+ role:'Main CW source, 1527.6–1565.5 nm.',note:'Class 3B.'},[-740,0,-36],(g,p)=>{
+  feet(g,140,105);bx(g,140,38,105,M.black,0,5,0);bx(g,2,30,98,M.dAlu,70.5,9,0);cy(g,4,10,M.steel,76,25,-20,'x');bx(g,3,3,6,M.led,71.6,33,25);decal(g,'PPCL550',70,0,43.3,10,'top');
+  p.out=P([82,25,-20],[1,0,0]);p.usb=P([-70,19,20],[-1,0,0]);p.pwr=P([-70,19,-20],[-1,0,0]);});
+add('sld',{name:'Broadband SLD source',part:'S5FC1005P (PM output, 22 mW, 50 nm)',vendor:'Thorlabs',group:'Light source & fiber',status:'locked',
+ role:'50 nm-wide source for spectra. Swapped in at the panel in place of the laser.',note:'The PM-output version, so polarization stays defined into the PM array.'},[-700,0,-420],(g,p)=>{
+  feet(g,290,150);bx(g,290,77,150,M.bench,0,6,0);bx(g,3,71,144,M.panelD,146,9,0);bx(g,1,18,40,M.screen,148,48,-30);cy(g,9,8,M.black,150,34,25,'x');cy(g,4,10,M.steel,152,36,52,'x');cy(g,5,6,M.steel,149,60,40,'x');
+  decal(g,'S5FC1005P',70,148.2,24,-20,'+x');p.out=P([158,36,52],[1,0,0]);p.usb=P([-145,26,30],[-1,0,0]);p.pwr=P([-145,26,-30],[-1,0,0]);});
+add('pm',{name:'Optical power meter',part:'2 × (S155C fiber sensor + PM103A interface)',vendor:'Thorlabs',group:'Light source & fiber',status:'locked',
+ role:'Reads the light leaving the chip. With the tunable laser stepping in wavelength, it records transmission spectra.',note:'Sensor range 1 nW to 20 mW (−60 to +13 dBm). Never connect the laser straight to it at full power (17 dBm). Drawn as a generic box.'},[-740,0,170],(g,p)=>{p.usb=P([40,20,85],[0,0,1]);cy(g,4,6,M.steel,-40,20,-85,'z');feet(g,120,170);bx(g,120,32,170,M.panelD,0,5,0);bx(g,84,1,62,M.screen,0,37,-30);[-30,0,30].forEach(x=>cy(g,7,3,M.dAlu,x,38.5,45));decal(g,'POWER',50,0,37.4,18,'top');});
+
+/* ---------- alignment + motion controllers ---------- */
+add('keh3',{name:'K-Cube hub',part:'KEH6 (6 slots, Ethernet + USB)',vendor:'Thorlabs',group:'Alignment & motion control',status:'locked',role:'Power and USB for up to six K-Cubes.',note:'KNA-IR and KPC101 use 2 slots, leaving 4 spare. Drawn here as a 3-slot hub, so the real one is about twice as wide.'},[-480,0,360],(g,p)=>{
+  bx(g,200,12,76,M.black,0,0,0);p.usb=P([-100,6,20],[-1,0,0]);p.pwr=P([-100,6,-20],[-1,0,0]);});
+function kcube(g,p,names,lab){bx(g,60,47,60,M.black,0,0,0);bx(g,34,.6,18,M.screen,-6,47,-10);cy(g,8,4,M.dAlu,14,49,12);bx(g,56,2,1,M.red,0,40,30.3);decal(g,lab,40,0,24,30.4,'+z');
+  names.forEach((n,i)=>{const x=(i-(names.length-1)/2)*14;cy(g,2.6,6,M.gold,x,24,-32,'z');p[n]=P([x,24,-36],[0,0,-1]);});}
+add('kna',{name:'NanoTrak auto-aligner',part:'KNA-IR',vendor:'Thorlabs',group:'Alignment & motion control',status:'locked',
+ role:'Reads the loop-back power and dithers two piezo axes to hold peak coupling.',note:'Optical input is FC/PC, so it takes a hybrid cable from the panel.'},[-544,12,360],(g,p)=>kcube(g,p,['opt','hv1','hv2'],'KNA-IR'));
+add('kpc',{name:'Piezo controller',part:'KPC101',vendor:'Thorlabs',group:'Alignment & motion control',status:'locked',role:'Closed-loop drive for the third piezo axis (fiber height).',note:''},[-480,12,360],(g,p)=>kcube(g,p,['hv','sg'],'KPC101'));
+
+/* ---------- imaging ---------- */
+add('cerna',{name:'Camera stand + manual XYZ stage',part:'CFB1500 rail + XT95RC4/M carriage + PT3/M stage',vendor:'Thorlabs',group:'Imaging',status:'locked',
+ role:'Carries the top-down camera and lens over the chip. Moved by hand: no motors.',note:'Drawn in the shape of a microscope column. The real stand is a 500 mm rail with the lens axis about 130 mm from it.'},[0,0,-310],(g,p)=>{
+  bx(g,220,12,220,M.black,0,0,0);bx(g,62,520,42,M.red,0,12,-62);bx(g,95,470,12,M.black,0,40,-36);
+  bx(g,112,120,58,M.black,0,300,-1);bx(g,150,44,150,M.black,0,424,22);bx(g,70,40,362,M.black,0,380,167);
+  p.plsz=P([-56,350,0],[-1,0,0]);p.plsxy=P([-75,446,22],[-1,0,0]);});
+add('camera',{name:'Top-down camera',part:'CS165CU/M (Zelux 1.6 MP color)',vendor:'Thorlabs',group:'Imaging',status:'locked',role:'Live view of chip, pads and fiber array.',note:'USB 3.'},[0,0,0],(g,p)=>{
+  cy(g,26,60,M.black,0,410,0);bx(g,48,34,48,M.red,0,440,0);p.usb=P([25,457,0],[1,0,0]);});
+add('lens',{name:'Zoom lens',part:'MVL12X3Z 12× zoom + MVL10A tube + MVLCMC adapter + MVL16TC/M clamp',vendor:'Thorlabs',group:'Imaging',status:'locked',
+ role:'Imaging objective. Sets the working distance.',note:'Drawn about 107 mm above the chip. The fiber arc peaks about 50 mm above the chip, so anything over ~80 mm clears.'},[0,0,0],g=>{
+  cy(g,31,16,M.dAlu,0,372,0);cy(g,38,125,M.lens,0,302.5,0);cy(g,38.4,3,M.ring,0,352,0);cy(g,39,36,M.rubber,0,290,0);cy(g,31,1,M.glass,0,239.6,0);});
+add('sidecam',{name:'Side-view camera + zoom lens',part:'CS165CU/M + MVL75M23 75 mm lens + 40 mm of C-mount tubes, on a 12.7 mm post',vendor:'Thorlabs',group:'Imaging',status:'locked',
+ role:'Shows the fiber-to-chip gap during approach.',note:'Essential, not optional: the top-down view of the couplers is blocked by the array block and clamp.'},[0,0,250],(g,p)=>{
+  cy(g,18,10,M.black,0,5,0);cy(g,6.3,CHIP_Y-27.65,M.steel,0,(CHIP_Y-7.65)/2,0);bx(g,30,6,40,M.black,0,CHIP_Y-17.65,0);cy(g,14,112,M.lens,0,CHIP_Y+2,-69,'z');cy(g,16,22,M.rubber,0,CHIP_Y+2,-40,'z');
+  bx(g,32,32,42,M.blue,0,CHIP_Y-14,-13);p.usb=P([0,CHIP_Y+2,8],[0,0,1]);});
+add('osl2',{name:'Fiber illuminator + goosenecks',part:'OSL2 (fiber bundle into the zoom lens port)',vendor:'Thorlabs',group:'Imaging',status:'locked',role:'White light sent down through the zoom lens onto the chip.',note:''},[-330,0,-420],(g,p)=>{
+  feet(g,150,230);bx(g,150,105,230,M.bench,0,6,0);bx(g,3,98,222,M.panelD,76,10,0);cy(g,11,10,M.black,80,76,-60,'x');cy(g,9,14,M.steel,82,61,30,'x');decal(g,'OSL2',44,77.8,30,-40,'+x');
+  const o=[-330,0,-420],L=w=>[w[0]-o[0],w[1]-o[1],w[2]-o[2]];
+  const t1=[[89,61,30],[150,66,60],L([-120,230,-190]),L([-56,238,-112]),L([-36,160,-58])],t2=[[89,61,30],[160,56,20],L([-40,150,-250]),L([72,228,-152]),L([54,160,-62])];
+  [t1,t2].forEach(t=>{tube(g,t,4.2,M.steel,72);const a=V(...t[3]),b=V(...t[4]),d=b.clone().sub(a).normalize();
+    const tip=mesh(new THREE.CylinderGeometry(6,6,18,20),M.black);tip.quaternion.setFromUnitVectors(V(0,1,0),d);tip.position.copy(b).addScaledVector(d,5);g.add(tip);});
+  p.pwr=P([-75,36,-80],[-1,0,0]);});
+
+/* ---------- drive + readout ---------- */
+add('zcu216',{name:'RFSoC evaluation board',part:'RFSoC 4x2 (ZU48DR)',vendor:'Real Digital / AMD',group:'Drive & readout',status:'locked',
+ role:'2 outputs at 9.85 GS/s drive the modulator; 4 inputs at 5 GS/s digitize the fast detectors. Runs PYNQ.',note:'For academic buyers it costs about an eighth of the full ZCU216 evaluation kit. SMA ports on the board with wideband baluns (10 MHz to 10 GHz), so no breakout card. Drawn with the outline of the larger ZCU216 board.'},[600,0,40],(g,p)=>{
+  [[-135,-125],[135,-125],[-135,125],[135,125]].forEach(q=>cy(g,4,14,M.steel,q[0],7,q[1]));bx(g,290,2,270,M.pcbD,0,14,0);
+  bx(g,72,22,72,M.alu,-20,16,10);cy(g,28,8,M.blackMatte,-20,42,10);bx(g,90,2,70,M.pcb,60,34,-80);bx(g,30,6,30,M.blackMatte,60,36,-80);[[20,-110],[100,-110],[20,-50],[100,-50]].forEach(q=>cy(g,2.5,18,M.steel,q[0],25,q[1]));
+  bx(g,18,14,22,M.steel,134,16,-110);bx(g,16,12,60,M.steel,134,16,-50);bx(g,14,12,14,M.blackMatte,136,16,110);
+  for(let i=0;i<4;i++)bx(g,22,8,40,M.blackMatte,-150,16,-90+i*60);for(let i=0;i<6;i++)bx(g,8,3,8,M.blackMatte,40+i*14,16,60);for(let i=0;i<5;i++)bx(g,14,4,14,M.blackMatte,-90+i*26,16,-70);
+  decal(g,'RFSoC',70,-70,16.3,105,'top');[-120,-90].forEach((x,i)=>{bx(g,6,6,7,M.gold,x,16,131.5);cy(g,3,6,M.gold,x,19,138,'z');p['adc'+(i+1)]=P([x,19,141],[0,0,1]);});p.eth=P([146,23,-110],[1,0,0]);p.usb=P([146,22,-40],[1,0,0]);p.pwr=P([146,22,110],[1,0,0]);});
+const DZ=i=>(i-4.5)*20;
+add('atten',{name:'Fixed RF attenuators',part:'Mini-Circuits BW-S3W2+, BW-S6W2+, 2 × BW-S10W2+, BW-S20W2+',vendor:'Mini-Circuits',group:'Drive & readout',status:'locked',
+ role:'Scale the RFSoC output to suit each modulator while the DAC runs near full scale.',note:'DC–18 GHz. One sits on each of the two outputs; the other values are swapped in as needed. The cables on to the driver amplifier, bias tee and probe are not drawn.'},[552,0,40],(g,p)=>{
+  [4,5].forEach((i,j)=>{cy(g,4,22,M.gold,-117,19,DZ(i),'x');cy(g,4.6,6,M.steel,-117,19,DZ(i),'x');p['o'+(j+1)]=P([-128,19,DZ(i)],[-1,0,0]);});});
+function det(g,p){cy(g,16,8,M.black,0,4,0);cy(g,6.3,36,M.steel,0,26,0);bx(g,45,50,24,M.black,0,40,0);cy(g,4,9,M.steel,0,66,16,'z');cy(g,3,8,M.gold,0,66,-16,'z');decal(g,'DET08CFC',40,0,50,12.2,'+z');
+  p.in=P([0,66,21],[0,0,1]);p.out=P([0,66,-20],[0,0,-1]);}
+const detMeta=n=>({name:'Fast photodetector',part:'DET08CFC (5 GHz InGaAs)',vendor:'Thorlabs',group:'Drive & readout',status:'locked',
+ role:'Converts an optical output channel to an RF voltage for the ADC.',note:'Placed near the RFSoC so the RF run is short and the fiber run is long. FC/PC input, A23 battery. The low-noise amplifier goes between it and the RFSoC when the signal is small.'});
+add('detA',detMeta('A'),[255,0,300],det);
+add('dcsrc',{name:'DC bias source',part:'2 × Keysight E36104B (35 V / 1 A, USB + LAN)',vendor:'Keysight',group:'Drive & readout',status:'locked',
+ role:'One unit drives the heater through the DC probes, the other biases the modulator junction through the bias tee. Its leads to the probes are not drawn.',note:'Single output each. Current limit in 60 µA steps; reads back in 0.28 µA steps below 4 mA. Forward-biased and reverse-biased modulators are both tested; reverse bias needs a negative voltage, so the output has to float and be connected reversed. Drawn as one box.'},[1250,-410,-130],(g,p)=>{
+  bx(g,300,90,220,M.bench,0,0,0);bx(g,3,84,214,M.panelD,-151,3,0);bx(g,1,24,70,M.screen,-153,45,40);decal(g,'DC BIAS',70,-153.2,22,40,'-x');p.out=P([-153,30,-60],[-1,0,0]);p.usb=P([150,30,60],[1,0,0]);p.pwr=P([150,30,-60],[1,0,0]);});
+
+/* ---------- compute, instruments, utilities ---------- */
+add('rack',{name:'Instrument rack',part:'Luxor UCMT1 adjustable-height steel utility cart (3 shelves, 24 × 18 in)',vendor:'B&H Photo',group:'Bench & safety',status:'locked',role:'Keeps fans, pumps and heat off the optical table.',note:''},[1250,FLOOR,0],g=>{
+  [[-250,-300],[250,-300],[-250,300],[250,300]].forEach(q=>bx(g,30,1150,30,M.frame,q[0],0,q[1]));
+  [370,770,1100].forEach(y=>bx(g,530,20,630,M.shelf,0,y,0));});
+add('pc',{name:'Host PC',part:'Lenovo ThinkStation P3 Tiny Gen 2',vendor:'Lenovo',group:'Compute & instruments',status:'locked',role:'Vivado, Kinesis, ThorCam and the control scripts.',note:'Two hub uplinks, the RFSoC UART and the DC sources take most of its USB ports before keyboard and mouse.'},[1140,-10,215],(g,p)=>{
+  bx(g,38,183,180,M.black,0,0,0);bx(g,50,6,120,M.black,0,0,0);bx(g,1,150,140,M.panelD,-19.6,20,0);
+  p.usb=P([-20,60,40],[-1,0,0]);p.usb2=P([-20,90,40],[-1,0,0]);p.eth=P([-20,40,-40],[-1,0,0]);p.pwr=P([20,40,0],[1,0,0]);p.usb3=P([20,60,40],[1,0,0]);p.usb4=P([20,90,40],[1,0,0]);p.usb5=P([20,120,40],[1,0,0]);p.video=P([20,150,-40],[1,0,0]);});
+add('monitor',{name:'Monitor',part:'Two monitors',vendor:'Any',group:'Compute & instruments',status:'locked',role:'Camera view and control software.',note:''},[1250,320,0],(g,p)=>{
+  bx(g,180,10,220,M.black,0,0,0);bx(g,30,150,40,M.black,20,10,0);bx(g,22,330,560,M.black,0,110,0);bx(g,1,310,540,M.screen,-11.6,120,0);p.pwr=P([12,200,0],[1,0,0]);p.video=P([12,190,40],[1,0,0]);},[0,-.25,0]);
+add('usbhub',{name:'Powered USB hub',part:'Plugable USB3-HUB7C (7 ports, powered), 1 of 2',vendor:'B&H Photo',group:'Compute & instruments',status:'locked',role:'Collects the table USB devices into one cable to the PC.',note:'Nine table devices need USB, so a second hub of the same type is used. It is not drawn.'},[720,0,-470],(g,p)=>{
+  bx(g,130,20,44,M.black,0,0,0);for(let i=1;i<=7;i++){bx(g,8,1,4,M.blue,-52+i*13,20,0);p['u'+i]=P([-52+i*13,20,0],[0,1,0]);}p.up=P([65,10,0],[1,0,0]);p.pwr=P([52,10,-22],[0,0,-1]);});
+add('pump',{name:'Vacuum pump',part:'VP100',vendor:'Thorlabs',group:'Thermal, vacuum & utilities',status:'locked',role:'Holds the bare chip down on the vacuum mount.',note:'On the floor, on soft tubing, with the VP100A1 noise baffle. Drawn as a generic pump.'},[1130,FLOOR,-480],(g,p)=>{
+  bx(g,220,40,160,M.black,0,0,0);cy(g,60,170,M.blue,0,105,0,'x');bx(g,70,60,120,M.dAlu,-100,90,0);cy(g,4,14,M.brass,-100,157,0);p.in=P([-100,166,0],[0,1,0]);p.pwr=P([110,60,0],[1,0,0]);});
+add('ups',{name:'UPS + rack power strip',part:'CyberPower CP1500PFCLCD (1500 VA / 1000 W, pure sine wave)',vendor:'B&H Photo',group:'Thermal, vacuum & utilities',status:'locked',role:'Clean, protected power for the laser, RFSoC and PC.',note:'About 16 outlets are needed in total.'},[1280,FLOOR,-60],(g,p)=>{
+  bx(g,160,230,380,M.black,0,0,0);bx(g,3,20,60,M.led,-81,180,100);bx(g,420,40,44,M.white,-30,390,-232);for(let i=1;i<=8;i++){bx(g,26,1,18,M.blackMatte,-220+i*42,430,-232);p['r'+i]=P([-220+i*42,431,-232],[0,1,0]);}p.inlet=P([-80,120,-150],[-1,0,0]);p.inlet2=P([-80,120,-110],[-1,0,0]);});
+add('pstrip',{name:'Table power strips',part:'2 × Tripp Lite PS3612 (12 outlets, 15 ft cord)',vendor:'B&H Photo',group:'Thermal, vacuum & utilities',status:'locked',role:'Mains for the on-table instruments. Mounted on the back edge so no mains cable lies across the work area.',note:''},[0,0,-614],(g,p)=>{
+  bx(g,460,34,26,M.white,-620,-40,0);for(let i=1;i<=8;i++){bx(g,26,1,16,M.blackMatte,-845+50*i,-6,0);p['t'+i]=P([-845+50*i,-5,0],[0,1,0]);}
+  bx(g,300,34,26,M.white,600,-40,0);for(let i=1;i<=4;i++){bx(g,26,1,16,M.blackMatte,480+60*i,-6,0);p['s'+i]=P([480+60*i,-5,0],[0,1,0]);}
+  p.cord=P([-390,-23,0],[1,0,0]);p.cord2=P([750,-23,0],[1,0,0]);});
+add('eyewear',{name:'Laser safety eyewear',part:'2 × LG16 (OD 2+ at 1450–1650 nm, 41% visible light)',vendor:'Thorlabs',group:'Bench & safety',status:'locked',role:'Required whenever the Class 3B laser is on.',note:'Register the laser with your laser safety officer before first light, and have them confirm the optical density you need.'},[-770,0,480],g=>{
+  const lm=mat(0x6fb6a8,.1,.2,{transparent:true,opacity:.7});bx(g,60,34,4,lm,-34,2,0);bx(g,60,34,4,lm,34,2,0);bx(g,14,8,6,M.black,0,22,0);bx(g,4,10,120,M.black,-64,20,-60);bx(g,4,10,120,M.black,64,20,-60);},[0,.5,0]);
+const enclosure=add('enclosure',{name:'Enclosure',part:'XE25 rail frame with black hardboard panels, about 900 × 900 × 650 mm inside',vendor:'Thorlabs rails, cut to size',group:'Bench & safety',status:'locked',role:'Blocks air currents and stray 1550 nm light.',note:'Shown clear here. Toggle it under Layers.'},[0,0,0],g=>{
+  [[-880,-585],[880,-585],[-880,585],[880,585]].forEach(q=>bx(g,25,640,25,M.frame,q[0],0,q[1]));
+  bx(g,1785,25,25,M.frame,0,640,-585);bx(g,1785,25,25,M.frame,0,640,585);bx(g,25,25,1195,M.frame,-880,640,0);bx(g,25,25,1195,M.frame,880,640,0);
+  const pm=new THREE.MeshPhysicalMaterial({color:0x9fc4e8,transparent:true,opacity:.09,roughness:.1,side:THREE.DoubleSide,depthWrite:false});
+  [[1760,640,2,0,-585],[1760,640,2,0,585],[2,640,1170,-880,0],[2,640,1170,880,0]].forEach(q=>{const o=new THREE.Mesh(new THREE.BoxGeometry(q[0],q[1],q[2]),pm);o.position.set(q[3],320,q[4]);o.raycast=function(){};g.add(o);});});
+enclosure.visible=false;
+
+/* ---------- sight lines ---------- */
+const sight=new THREE.Group();scene.add(sight);sight.visible=false;
+(function(){const m=new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide});
+  const a=new THREE.Mesh(new THREE.CylinderGeometry(30,6,239-CHIP_Y,32,1,true),m);a.position.set(0,(239+CHIP_Y)/2,0);a.raycast=function(){};sight.add(a);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(4,13,125,32,1,true),m);b.rotation.x=Math.PI/2;b.position.set(0,CHIP_Y+2,62.5);b.raycast=function(){};sight.add(b);})();
+
+/* ---------- wires ---------- */
+const WT={opm:{n:'PM fiber',c:0x2f7bea,r:1.5,capA:'fca',capB:'fca'},osm:{n:'Hybrid / SM fiber',c:0xe3b81c,r:1.5,capA:'fca',capB:'fcp'},rf:{n:'RF coax',c:0x17b3a6,r:1.8,capA:'sma',capB:'sma'},
+ ctl:{n:'Piezo and motor',c:0x9a7bdc,r:2,capA:'hv',capB:'hv'},usb:{n:'USB, Ethernet, video',c:0xbfc5cf,r:1.7,capA:'usb',capB:'usb'},
+ vac:{n:'Vacuum',c:0x8f98a6,r:3},power:{n:'Mains power',c:0x34373d,r:2.6,capA:'plug',capB:'plug'}};
+const CAP={fca:[['c',4,10,'steel'],['k',3.2,1.7,22,'bootG']],fcp:[['c',4,10,'steel'],['k',3.2,1.7,22,'bootB']],fcs:[['c',3.6,9,'steel'],['k',2.3,.9,15,'bootG']],
+ sma:[['h',3.7,8,'gold'],['k',2.7,2,9,'rubber']],hv:[['c',2.5,7,'gold'],['k',2.3,2.1,6,'rubber']],usb:[['c',4.5,12,'blackMatte'],['k',3,1.9,8,'rubber']],
+ plug:[['c',7,18,'blackMatte'],['k',4.5,2.8,10,'rubber']],dcc:[['c',5,6,'blackMatte']],mot:[['c',6.5,14,'steel'],['k',4,2.3,10,'rubber']],tec:[['c',5.5,14,'blackMatte'],['k',3.6,2.3,8,'rubber']]};
+const layers={},wires=[];Object.keys(WT).forEach(k=>{layers[k]=new THREE.Group();scene.add(layers[k]);WT[k].m=mat(WT[k].c,.05,.55,k==='water'?{transparent:true,opacity:.8}:null);});
+layers.power.visible=false;
+const proxyMat=new THREE.MeshBasicMaterial({visible:false});
+const TX=900,TZ=600,onTable=(x,z,m)=>Math.abs(x)<TX+(m||0)&&Math.abs(z)<TZ+(m||0);
+function capAt(grp,Pt,spec,parts){let off=0;const q=new THREE.Quaternion().setFromUnitVectors(V(0,1,0),Pt.d);
+  spec.forEach(s=>{const cone=s[0]==='k',len=cone?s[3]:s[2];const geo=cone?new THREE.CylinderGeometry(s[2],s[1],len,16):new THREE.CylinderGeometry(s[1],s[1],len,s[0]==='h'?6:18);
+    const m=mesh(geo,M[cone?s[4]:s[3]]);m.quaternion.copy(q);m.position.copy(Pt.p).addScaledVector(Pt.d,off+len/2);grp.add(m);parts.push(m);off+=len;});
+  return Pt.p.clone().addScaledVector(Pt.d,off);}
+/* closest approach of two segments; flat=true ignores height (plan view) */
+function segClosest(p1,q1,p2,q2,flat){const f=flat?0:1,d1x=q1.x-p1.x,d1y=(q1.y-p1.y)*f,d1z=q1.z-p1.z,d2x=q2.x-p2.x,d2y=(q2.y-p2.y)*f,d2z=q2.z-p2.z,rx=p1.x-p2.x,ry=(p1.y-p2.y)*f,rz=p1.z-p2.z;
+  const a=d1x*d1x+d1y*d1y+d1z*d1z,e=d2x*d2x+d2y*d2y+d2z*d2z,ff=d2x*rx+d2y*ry+d2z*rz,cl=v=>Math.min(1,Math.max(0,v));let s2=0,t=0;
+  if(a>1e-9&&e>1e-9){const c=d1x*rx+d1y*ry+d1z*rz,b=d1x*d2x+d1y*d2y+d1z*d2z,den=a*e-b*b;s2=den>1e-9?cl((b*ff-c*e)/den):0;t=(b*s2+ff)/e;if(t<0){t=0;s2=cl(-c/a);}else if(t>1){t=1;s2=cl((b-c)/a);}}
+  else if(e>1e-9)t=cl(ff/e);else if(a>1e-9)s2=cl(-(d1x*rx+d1y*ry+d1z*rz)/a);
+  const dx=rx+d1x*s2-d2x*t,dy=ry+d1y*s2-d2y*t,dz=rz+d1z*s2-d2z*t;return {d:Math.sqrt(dx*dx+dy*dy+dz*dz),s:s2,t};}
+const SG=new Map(),SGC=24,sgKey=(x,z)=>Math.floor(x/SGC)+','+Math.floor(z/SGC);
+/* plan-view route: vertices [x,z,y], corners rounded to radius R (one number, or one per interior vertex). */
+function lane(v,R){const out=[v[0]].map(q=>[q[0],q[2],q[1]]),n=v.length,L=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const seg=(a,b,t0,t1)=>{if(Math.abs(a[2]-b[2])>.5||L(a,b)*(t1-t0)>90)[.25,.5,.75].forEach(g=>{const t=t0+(t1-t0)*g;out.push([a[0]+(b[0]-a[0])*t,a[2]+(b[2]-a[2])*t,a[1]+(b[1]-a[1])*t]);});};
+  let t0=0;for(let i=1;i<n-1;i++){const a=v[i-1],b=v[i],c=v[i+1],la=L(a,b),lc=L(b,c),ux=(b[0]-a[0])/la,uz=(b[1]-a[1])/la,wx=(c[0]-b[0])/lc,wz=(c[1]-b[1])/lc,cr=ux*wz-uz*wx,dt=ux*wx+uz*wz;
+    if(Math.abs(cr)<1e-3){seg(a,b,t0,1);out.push([b[0],b[2],b[1]]);t0=0;continue;}
+    const phi=Math.atan2(Math.abs(cr),dt),r0=Array.isArray(R)?R[i-1]:R,T=Math.min(r0*Math.tan(phi/2),.49*la,.49*lc),r=T/Math.tan(phi/2),sg=cr>0?1:-1;
+    seg(a,b,t0,1-T/la);const ex=b[0]-ux*T,ez=b[1]-uz*T,cx=ex-uz*sg*r,cz=ez+ux*sg*r,st=Math.max(2,Math.ceil(phi/(18*D2R)));
+    for(let k=0;k<=st;k++){const g=k/st,th=sg*phi*g,px=ex-cx,pz=ez-cz,x=cx+px*Math.cos(th)-pz*Math.sin(th),z=cz+px*Math.sin(th)+pz*Math.cos(th);
+      const y=g<=.5?a[2]+(b[2]-a[2])*(1-T*(1-2*g)/la):b[2]+(c[2]-b[2])*(T*(2*g-1)/lc);out.push([x,y,z]);}
+    t0=T/lc;}
+  seg(v[n-2],v[n-1],t0,1);out.push([v[n-1][0],v[n-1][2],v[n-1][1]]);return out.slice(1,-1);}
+function wire(type,a,b,o){o=o||{};const t=WT[type],r=o.r||t.r,k=o.k==null?18:o.k,grp=layers[type],parts=[];
+  const A=port(a[0],a[1]),B=port(b[0],b[1]);const cA=o.capA===undefined?t.capA:o.capA,cB=o.capB===undefined?t.capB:o.capB;
+  const sA=cA?capAt(grp,A,CAP[cA],parts):A.p.clone(),sB=cB?capAt(grp,B,CAP[cB],parts):B.p.clone();
+  const A2=sA.clone().addScaledVector(A.d,k),B2=sB.clone().addScaledVector(B.d,k);const pts=[sA,A2];
+  if(o.via)o.via.forEach(v=>pts.push(v.isVector3?v:V(v[0],v[1],v[2])));
+  else{const d=A2.distanceTo(B2);if(d>120)[.3,.7].forEach(f=>{const q=A2.clone().lerp(B2,f);if(onTable(q.x,q.z))q.y=Math.min(q.y,r+2);else q.y-=d*.08;pts.push(q);});
+       else if(d>30){const q=A2.clone().lerp(B2,.5);q.y-=d*.12;pts.push(q);}}
+  pts.push(B2,sB);
+  {const dn=[pts[0]];for(let i=1;i<pts.length;i++){const a0=pts[i-1],b0=pts[i],d=a0.distanceTo(b0);if(d>240){const m=Math.ceil(d/200);for(let j=1;j<m;j++)dn.push(a0.clone().lerp(b0,j/m));}dn.push(b0);}pts.length=0;dn.forEach(q=>pts.push(q));}
+  const c0=new THREE.CatmullRomCurve3(pts,false,'centripetal'),L=c0.getLength(),n=Math.max(12,Math.ceil(L/7));
+  const sm=c0.getSpacedPoints(n),lo=r+.35;let hit=false;
+  /* nothing may pass below the table top: lift any sample that would, then ease the landing */
+  const fix=()=>sm.forEach(q=>{if(onTable(q.x,q.z,r+1)&&q.y<lo){q.y=lo;hit=true;}});fix();
+  if(hit){for(let pass=0;pass<3;pass++){const ys=sm.map(q=>q.y);for(let i=3;i<sm.length-3;i++)if(onTable(sm[i].x,sm[i].z,r+1))sm[i].y=(ys[i-1]+2*ys[i]+ys[i+1])/4;fix();}}
+  /* where this cable crosses one already laid, drape it over the top */
+  {const N=sm.length,need=new Float32Array(N),step=L/n;let any=false;
+    for(let i=5;i<N-6;i++){const q=sm[i],q2=sm[i+1],tx=q2.x-q.x,tz=q2.z-q.z,tl=Math.hypot(tx,tz);if(tl<.5)continue;
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){const Lc=SG.get(sgKey(q.x+dx*SGC,q.z+dz*SGC));if(!Lc)continue;
+        for(const e of Lc){const ux=e.b.x-e.a.x,uz=e.b.z-e.a.z,ul=Math.hypot(ux,uz);if(ul<.5||Math.abs(tx*ux+tz*uz)/(tl*ul)>.9)continue;
+          const k2=segClosest(q,q2,e.a,e.b,true),gap=r+e.r;if(k2.d>gap+.6)continue;const yq=q.y+(q2.y-q.y)*k2.s,cy=e.a.y+(e.b.y-e.a.y)*k2.t;
+          if(yq<cy+gap+.3&&yq>cy-gap){const v=cy+gap+.5-yq;if(v>need[i])need[i]=v;if(v>need[i+1])need[i+1]=v;any=true;}}}}
+    if(any){const add=new Float32Array(N);for(let i=0;i<N;i++)if(need[i]>0){const W=14+1.5*Math.sqrt(150*need[i]),m=Math.ceil(W/step);
+        for(let j=Math.max(0,i-m);j<=Math.min(N-1,i+m);j++){const d=Math.abs(j-i)*step/W;if(d<1){const v=need[i]*(1-d*d*(3-2*d))*Math.min(1,j/5,(N-1-j)/5);if(v>add[j])add[j]=v;}}}
+      for(let i=0;i<N;i++)sm[i].y+=add[i];}}
+  for(let i=0;i<sm.length-1;i++){const k2=sgKey(sm[i].x,sm[i].z);if(!SG.has(k2))SG.set(k2,[]);SG.get(k2).push({a:sm[i],b:sm[i+1],r});}
+  const c=new THREE.CatmullRomCurve3(sm,false,'centripetal');
+  const m=mesh(new THREE.TubeGeometry(c,n*2,r,8,false),o.mat||t.m);m.raycast=function(){};grp.add(m);parts.push(m);
+  const px=new THREE.Mesh(new THREE.TubeGeometry(c,Math.max(8,Math.ceil(n/2)),Math.max(r+2.2,4),5,false),proxyMat);px.userData.proxy=true;grp.add(px);
+  const w={type,a:a[0],b:b[0],pa:a[1],pb:b[1],px,label:o.label||'',len:c.getLength(),parts,pts:sm,r};px.userData.wire=w;parts.forEach(q=>{q.userData.wire=w;});
+  wires.push(w);comps[a[0]].wires.push(w);if(b[0]!==a[0])comps[b[0]].wires.push(w);return w;}
+/* points on a flat loop of slack, for cables longer than their run */
+function coil(cx,cz,R,a0,a1,y0,y1,n){const out=[];for(let i=0;i<=n;i++){const f=i/n,a=(a0+(a1-a0)*f)*D2R;out.push([cx+R*Math.cos(a),y0+(y1-y0)*f,cz+R*Math.sin(a)]);}return out;}
+
+/* Laid in this order so that each cable drapes over the ones already on the table: hoses first, fibers on top. */
+/* --- vacuum --- */
+wire('vac',['hwv','vac'],['pump','in'],{label:'Vacuum tube, chip mount → pump',via:[[60,119.5,-19],[82,118,-19]].concat(sweep(-19,112,3,-200),[[330,5,-200],[866,5,-200],[915,-3,-202],[950,-60,-230],[985,-300,-340],[1015,-520,-440],[1030,-588,-476]])});
+/* --- motion + control --- */
+[['kna','hv1','pz1','NanoTrak HV 1 → piezo X'],['kna','hv2','pz2','NanoTrak HV 2 → piezo Y'],['kpc','hv','pz3','KPC101 HV → piezo Z'],['kpc','sg','sg','Strain-gauge feedback → KPC101']].forEach((q,j)=>{
+  const x0=port(q[0],q[1]).p.x,xp=port('max311',q[2]).p.x,ze=232+5*j,xn=-266+5*j,zb=-119+5*j;
+  wire('ctl',[q[0],q[1]],['max311',q[2]],{label:q[3],via:lane([[x0,293,36],[x0,ze,13],[x0+80,ze,2.4],[xn,ze,2.4],[xn,zb,2.4],[(xn+xp)/2,zb,5],[xp,zb,14+RISE*.6],[xp,-78,24+RISE]],[26,0,22+5*j,35-5*j,0,24-4*j])});});
+wire('ctl',['max311','st1'],['umc3','m1'],{k:6,capA:null,capB:'mot',label:'Stepper cable, back actuator → UMC3',via:[[-250,15+RISE,46],[-244,8+RISE*.4,64],[-238,3,88],[-238,3,185],[-236,4,196],[-224,12,214],[-206,30,236],[-194,42,252]]});
+wire('ctl',['max311','st2'],['umc3','m2'],{k:6,capA:null,capB:'mot',label:'Stepper cable, front actuator → UMC3',via:[[-155,32+RISE,150],[-153,29+RISE*.6,195],[-151,38+RISE*.2,240]]});
+wire('ctl',['max311','st3'],['umc3','m3'],{k:6,capA:null,capB:'mot',label:'Stepper cable, front actuator → UMC3',via:[[-124,19+RISE,150],[-118,20+RISE*.6,195],[-112,35+RISE*.2,240]]});
+wire('ctl',['umc1','motor'],['hdr50','motor'],{capA:'mot',capB:'mot',label:'Stepper cable, UMC1 → rotation stage (PAA702 extension)',
+  via:lane([[-287,282,40],[-287,256,15],[-262,254,2.6],[-83,254,2.6],[-83,-150,2.6],[-83,-200,16],[-83,-255.5,19],[-42,-255.5,21],[-42,-213,22]],[22,0,24,40,0,0,20.5,20.5].slice(0,7))});
+/* three lines leave the chip stack together, sweep to the back, cross the strain-relief bar, then fan out on the table */
+function sweep(z0,y0,r,lane){const R=z0+60,yb=66+r+.4,x1=100+R,rho=200-x1,zl=-150-rho,v=[];
+  [30,60,90].forEach(f=>v.push([100+R*Math.sin(f*D2R),y0+(yb-y0)*f/120,-60+R*Math.cos(f*D2R)]));
+  v.push([x1,y0+(yb-y0)*.9,-95],[x1,yb,-117],[x1,yb,-130],[x1,yb,-143]);
+  [30,60,90].forEach(f=>v.push([x1+rho*(1-Math.cos(f*D2R)),yb-(yb-34)*f/90,-150-rho*Math.sin(f*D2R)]));
+  v.push([232,14,(zl+lane)/2],[262,7,lane]);return v;}
+/* --- USB + Ethernet --- */
+const hop=x=>[[x,4,-110],[x,13,-150],[x,13,-205],[x,4,-240]];
+/* back lanes turn into the hub in order, nearest lane to the nearest port, so nothing crosses */
+wire('usb',['ptc1','usb'],['usbhub','u1'],{k:8,label:'Temperature stage USB',via:sweep(12,74,1.7,-178).concat([[330,4,-178],[560,4,-300],[640,4,-405],[668,12,-442],[679,44,-464]])});
+wire('usb',['laser','usb'],['usbhub','u2'],{k:8,label:'Laser USB',via:[[-852,14,-22],[-862,6,-40],[-864,4,-70],[-864,4,-500],[-846,4,-548],[-600,4,-556],[600,4,-556],[652,5,-546],[678,24,-512],[690,44,-482]]});
+wire('usb',['sld','usb'],['usbhub','u3'],{k:8,label:'SLD USB',via:[[-874,18,-398],[-873,7,-414],[-872,4,-440],[-872,4,-536],[-858,4,-558],[-838,4,-562],[600,4,-562],[664,5,-554],[692,24,-516],[703,44,-484]]});
+wire('usb',['camera','usb'],['usbhub','u4'],{k:8,label:'Top camera USB 3',via:[[70,452,-30],[84,430,-110],[86,400,-250],[82,300,-360],[76,100,-420],[72,18,-442],[110,5,-478],[150,4,-520],[168,4,-548],[180,4,-564],[204,4,-570],[640,4,-570],[684,5,-562],[708,24,-520],[717,44,-486]]});
+/* front lanes run round the right edge, hop the stack lines, and enter the hub from the other side */
+wire('usb',['sidecam','usb'],['usbhub','u5'],{k:8,label:'Side camera USB',via:[[4,60,318],[14,22,352],[40,5,430],[64,10,500],[80,10,538],[100,4,549],[842,4,549],[861,4,543.9],[874.9,4,530],[880,4,511],[880,4,0]].concat(hop(880),[[880,4,-340],[868,4,-372],[840,5,-388],[790,20,-428],[748,42,-458]])});
+wire('usb',['keh3','usb'],['usbhub','u6'],{k:8,label:'K-Cube hub USB',via:[[-626,4,386],[-640,4,410],[-640,4,500],[-622,4,542],[-590,4,557],[842,4,557],[865,4,550.8],[881.8,4,534],[888,4,511],[888,4,0]].concat(hop(888),[[888,4,-350],[876,4,-386],[848,5,-402],[800,20,-436],[760,42,-460]])});
+wire('usb',['pm','usb'],['usbhub','u7'],{k:8,label:'Power meter USB',via:[[-700,10,300],[-698,4,326],[-690,4,400],[-672,4,500],[-664,4,540],[-640,4,562],[-610,4,565],[842,4,565],[869,4,557.8],[888.8,4,538],[896,4,511],[896,4,0]].concat(hop(896),[[896,4,-360],[884,4,-400],[856,5,-416],[810,20,-446],[772,42,-462]])});
+wire('usb',['usbhub','up'],['pc','usb'],{label:'USB hub uplink → host PC',via:[[862,6,-470],[905,0,-440],[962,2,-250],[1002,12,-100],[1052,34,150]]});
+wire('usb',['zcu216','eth'],['pc','eth'],{label:'Ethernet, RFSoC ↔ host PC',via:[[840,6,-68],[870,12,-55],[898,12,-40],[950,6,50],[1040,16,150]]});
+wire('usb',['zcu216','usb'],['pc','usb2'],{label:'RFSoC USB-UART / JTAG',via:[[840,6,2],[870,12,14],[898,12,30],[955,6,140],[1045,44,235]]});
+/* rack instruments go straight to the PC along the back of the rack */
+wire('usb',['dcsrc','usb'],['pc','usb4'],{label:'DC source USB',via:[[1440,-385,-62],[1500,-380,-30],[1527,-330,20],[1529,-60,150],[1524,1,196],[1490,-4,224],[1420,-4,256],[1300,-4,258],[1264,4,258],[1242,30,257],[1226,58,256]]});
+wire('usb',['monitor','video'],['pc','video'],{label:'Monitor video cable',via:[[1300,490,56],[1316,400,100],[1322,346,150],[1312,326,200],[1304,324,260],[1296,323.5,300],[1294,323.5,315],[1292,317,322.5],[1288,270,327],[1264,170,292],[1232,142,214]]});
+/* --- RF --- */
+wire('rf',['detA','out'],['zcu216','adc1'],{label:'Fast detector → RFSoC input',k:12,via:[[258,60,246],[300,30,226],[400,22,222],[468,20,212]]});
+/* --- optical --- */
+wire('opm',['laser','out'],['panel','b1'],{label:'PM patch cable, laser → channel 1 (input). Slack coiled on the table.',
+  via:(function(){const R=50,cx=-555,cz=-56-R,v=[],ss=t=>t*t*(3-2*t);
+    for(let i=0;i<=24;i++){const f=i/24,a=(90-360*f)*D2R,y=f<.3?24.5-22.3*ss(f/.3):f<.62?2.2:2.2+39.3*ss((f-.62)/.38);v.push([cx+R*Math.cos(a),y,cz+R*Math.sin(a)]);}return v;})()});
+wire('opm',['sld','out'],['panel','park'],{label:'SLD output, parked. Swap onto channel 1 for spectra.',via:[[-477,34,-364],[-466,30,-353],[-462,24,-338],[-463,12,-318],[-468,5,-298],[-475,3,-278],[-480,3,-260],[-480,6.4,-233.1],[-480,16.5,-208],[-480,26.6,-182.9]]});
+(function(){const T=port('fau','tail'),R=32,c=T.p.clone().add(V(-R*Math.cos(8*D2R),-R*Math.sin(8*D2R),0)),via=[];
+  [30,52,74,96].forEach(a=>via.push([c.x+R*Math.cos(a*D2R),c.y+R*Math.sin(a*D2R),0]));
+  const top=c.y+R,clip=123+RISE,ss=t=>t*t*(3-2*t);[-60,-80,-100].forEach(x=>via.push([x,top+(clip-top)*ss((-38-x)/84),0]));
+  via.push([-122,clip,0],[-145,122.4+RISE,0],[-157.8,122.4+RISE,0],[-170,120+RISE,0],[-180.4,113+RISE,0],[-210,83.4+RISE,0],[-239.7,53.7+RISE,0],[-252.7,45+RISE,0],[-260.2,42.8+RISE,0]);
+  wire('opm',['fau','tail'],['fanout','in'],{r:1.6,k:3,capA:null,capB:null,mat:M.tubeB,label:'Array pigtail bundle (8 fibers). 32 mm bend radius over the arm, clipped at the holder.',via});})();
+for(let i=1;i<=8;i++){const A=port('fanout','o'+i).p,B=port('panel','a'+i).p,x0=A.x-10,x1=B.x+34,via=[];
+  [.2,.35,.5,.65,.8].forEach(t=>{const s=3*t*t-2*t*t*t;via.push([x0+(x1-x0)*t,A.y+(B.y-A.y)*s-1.2*Math.sin(Math.PI*t),A.z+(B.z-A.z)*s]);});
+  wire('opm',['fanout','o'+i],['panel','a'+i],{r:.6,k:10,capA:null,capB:'fcs',mat:M.tubeB,label:'Array channel '+i+' → panel',via});}
+wire('osm',['panel','b5'],['kna','opt'],{label:'Loop-back channel 5 → NanoTrak (FC/APC–FC/PC hybrid)',via:[[-522,36,12],[-546,21,30],[-566,7,62],[-576,3,118],[-574,3,150],[-570,6,184],[-565,15,214],[-561,27,242],[-559,34,262]]});
+const riseTo=(x,z)=>{const run=110,h=63,th=2*Math.atan(h/run),R=run/(2*Math.sin(th)),v=[];[0,.25,.5,.75,1].forEach(f=>v.push([x,3+R*(1-Math.cos(th*f)),z+run-R*Math.sin(th*f)]));[.75,.5,.25].forEach(f=>v.push([x,66-R*(1-Math.cos(th*f)),z+R*Math.sin(th*f)]));return v;};
+wire('osm',['panel','b6'],['detA','in'],{label:'Channel 6 → fast detector (hybrid cable)',via:[[-518,37,27],[-540,22,40],[-556,8,66],[-556,3,104],[-528,3,146],[-420,3,205],[-352,3,320],[-300,3,470],[-200,3,521],[215,3,521],[235,3,515.6],[249.6,3,501]].concat(riseTo(255,371))});
+/* --- mains (hidden by default) --- */
+wire('power',['laser','pwr'],['pstrip','t1'],{label:'Laser mains',via:[[-866,12,-62],[-878,5,-84],[-880,4,-120],[-880,4,-540],[-876,5,-568],[-852,12,-584],[-822,28,-600]]});
+wire('power',['sld','pwr'],['pstrip','t2'],{k:6,label:'SLD mains',via:[[-884,20,-456],[-888,9,-470],[-888,4,-492],[-888,4,-552],[-882,5,-578],[-856,6,-588],[-800,8,-588],[-772,26,-602]]});
+wire('power',['keh3','pwr'],['pstrip','t3'],{label:'K-Cube hub mains',via:[[-700,4,336],[-860,4,330],[-895.5,4,290],[-895.5,4,-572],[-888,4,-590],[-860,4,-596],[-750,5,-596],[-722,26,-604]]});
+wire('power',['osl2','pwr'],['pstrip','t8'],{label:'Illuminator mains',via:[[-452,10,-515],[-456,5,-560],[-452,28,-596]]});
+wire('power',['ptc1','pwr'],['pstrip','s2'],{label:'Temperature stage power (its own supply)',via:sweep(0,74,2.6,-189).concat([[330,4.5,-189],[520,4.5,-330],[575,6,-480],[592,16,-530],[600,26,-575]])});
+wire('power',['usbhub','pwr'],['pstrip','s4'],{label:'USB hub mains',via:[[772,6,-560],[760,8,-590],[742,30,-606]]});
+wire('power',['pstrip','cord2'],['ups','inlet2'],{capA:null,label:'Right table strip → UPS',via:[[820,-40,-622],[900,-100,-600],[965,-330,-500],[1035,-600,-330],[1110,-672,-215]]});
+wire('power',['pstrip','cord'],['ups','inlet'],{capA:null,label:'Left table strip → UPS',via:[[-300,-60,-646],[700,-70,-650],[890,-100,-650],[940,-400,-640],[960,-700,-600],[980,-780,-480],[1000,-786,-360],[1060,-770,-280],[1120,-710,-225]]});
+wire('power',['zcu216','pwr'],['ups','r1'],{label:'RFSoC mains',via:[[830,6,152],[910,-4,120],[960,-200,-60],[1040,-300,-230],[1096,-312,-284]]});
+wire('power',['pump','pwr'],['ups','r3'],{label:'Vacuum pump mains',via:[[1300,-700,-460],[1330,-520,-400],[1250,-380,-344],[1190,-322,-306]]});
+wire('power',['monitor','pwr'],['ups','r4'],{label:'Monitor mains',via:[[1360,430,-200],[1380,330,-334],[1380,0,-342],[1240,-300,-342],[1230,-318,-304]]});
+wire('power',['pc','pwr'],['ups','r6'],{label:'Host PC mains',via:[[1240,4,206],[1300,-4,190],[1420,-4,150],[1490,-4,110],[1514,-3,80],[1524,-12,50],[1528,-60,0],[1526,-200,-160],[1480,-320,-262],[1380,-330,-290]]});
+wire('power',['dcsrc','pwr'],['ups','r8'],{label:'DC source mains',via:[[1458,-380,-205],[1452,-340,-262],[1420,-316,-290]]});
+
+/* ---------- findings ---------- */
+const FINDS=[
+ {k:'check',t:'What the model does not show',d:'The table is drawn at 1800 × 1200 mm, the first layout. The final one is a 900 × 1500 mm breadboard with the instruments on a cart. The camera stand is drawn as a microscope column, not a rail, and the RFSoC uses the outline of a larger board. The electrical probes and positioners are not drawn.',c:'table'},
+ {k:'add',t:'Probes need the last two sides of the chip',d:'The fibers take one side of the chip and the camera stand another. The RF probe and the DC probes take the other two, on raised platforms at chip height. The rotation-stage motor ends up under one of the platforms.',c:'chip'},
+ {k:'check',t:'Fiber stage needs a riser of about 25 mm',d:'The chip surface sits about 132 mm above the table and the fiber tip about 107 mm, by the catalog drawings. Write the height stack-up of both sides before ordering.',c:'riser'},
+ {k:'check',t:'Two tapped-hole parts cannot bolt together',d:'The temperature stage and the adapter plate on the rotation stage both have tapped holes. A thin joining plate with clearance holes goes between them.',c:'adapter'},
+ {k:'check',t:'An air-cooled stage has a fan',d:'The fan could shake the chip or blow on the fiber array. Check it before trusting sub-micron alignment.',c:'ptc1'},
+ {k:'check',t:'Three lines hang off the rotating stack',d:'The vacuum tube and the temperature-stage USB and power cables turn with the chip. Tie them to the strain-relief post and keep motorized rotation to a few degrees.',c:'anchor'},
+ {k:'add',t:'Motor controllers need USB and mains too',d:'The two stepper controllers each need a USB port and an outlet. They are easy to forget when counting ports.',c:'umc3'},
+ {k:'check',t:'Stepper actuators crowd the fiber break-out',d:'The actuators are much longer than the micrometers they replace. As drawn, the back one ends about 12 mm from the break-out post and the pigtail passes just above it. Check the real actuator length on the stage drawing.',c:'max311'},
+ {k:'check',t:'Keep the fiber arm short',d:'By the rotation-stage drawing the array has to reach about 56 mm past the fiber stage. The model draws a 100 mm arm. A long arm amplifies drift and vibration, so use the shortest one the stage allows.',c:'holder'},
+ {k:'check',t:'Pigtail needs 50 mm of headroom and a clip',d:'At a safe 32 mm bend radius the pigtail arcs about 50 mm above the chip before it runs back along the arm. It has to be clipped at the holder so its weight is not carried by the quartz block.',c:'fau'},
+ {k:'check',t:'Top camera cannot see the couplers under the array',d:'With the array nearly vertical, the block and clamp sit directly over the grating couplers. Turn on Sight lines to see it. The side-view camera is required for the approach.',c:'sidecam',layer:'sight'},
+ {k:'add',t:'One patch point per array channel',d:'Every array channel gets its own bulkhead sleeve, so the fragile pigtails are plugged in once and never handled again.',c:'panel'},
+ {k:'add',t:'Only one input channel is lit',d:'One laser feeds one grating coupler. A mesh with several inputs needs a 1×4 or 1×8 PM splitter, and probably a variable attenuator.',c:'laser'},
+ {k:'add',t:'Nine table devices need USB',d:'Laser, SLD, K-Cube hub, two cameras, power meter, temperature stage and two motor controllers. One 7-port hub is not enough, so there are two.',c:'usbhub'},
+ {k:'check',t:'One coupler pair is reserved for alignment',d:'The auto-aligner needs its own loop-back output. That leaves 6 of the 8 channels for signals, so the chip layout needs a loop-back pair inside the 8-channel pitch.',c:'kna'}];
+
+/* ---------- sections: the seven groups of the station ---------- */
+const SECTIONS=[
+ {id:'light-source',name:'Light source and fiber',about:'Makes the light and carries it to the chip. The laser feeds one channel of the 8-fiber PM array through a patch panel. The broadband source swaps in when you want a wide spectrum.',
+  parts:['laser','sld','panel','fanout','fau'],dir:[-.1,.62,.78],
+  extras:[['PM patch cables, laser and SLD to the panel','PM1550, FC/APC both ends, 2 m (Thorlabs P3-1550PM-FC-2). Drawn as the blue cables.'],['Hybrid single-mode cables, panel to detector and auto-aligner','FC/PC to FC/APC, 2 m (Thorlabs P5-SMF28E-FC-2), plus spares. Drawn as the yellow cables.'],['No polarization controller','A paddle controller would scramble the polarization that the PM chain keeps.']]},
+ {id:'fiber-positioning',name:'Fiber positioning and alignment',about:'Holds the fiber array over the grating couplers and keeps it there. Stepper motors bring it to the device, then the piezos and the auto-aligner find the peak and track it.',
+  parts:['max311','riser','umc3','py005','holder','kna','kpc','keh3'],dir:[.45,.55,.7],
+  extras:[['Riser and reach','The stage sits on a riser of about 25 mm, and the holder reaches about 56 mm past the stage to the chip.'],['Manual alternative','The same stage with manual differential micrometers (MAX311D/M) needs no stepper controller and costs noticeably less. You give up scripted moves between devices.']]},
+ {id:'chip-stage',name:'Chip stage',about:'Holds the chip flat at a set temperature and rotates it to line up with the fiber array. From the table up: rotation stage, adapter plate, temperature-controlled breadboard, vacuum mount, bare chip. One tube runs to the vacuum pump. There is no chiller and no manifold.',
+  parts:['hdr50','adapter','ptc1','hwv','anchor','umc1','pump'],core:['hdr50','adapter','ptc1','hwv','anchor'],dir:[.45,.5,.75],
+  extras:[['Vacuum tubing and pump baffle','Soft Tygon tubing and a noise baffle, so the pump does not shake the chip.'],['Larger vacuum mount','A 23 × 20 mm platform (HWV001) for bigger dies.'],['No chip-side X-Y stage','The motorized fiber stage covers the travel, so the chip only rotates.'],['Chip position on the breadboard','The vacuum mount sits near the edge facing the fiber stage, to shorten the fiber holder reach.'],['What this stack replaces','A thermal chuck with a separate controller and a water chiller. Here the controller is built in and the stage is air-cooled.']]},
+ {id:'chip-interface',name:'Chip interface',about:'How RF and DC signals reach the chip. Chips are tested bare: probes land on the pads under the camera, so nothing is wire-bonded. The probes and positioners are not drawn in the model.',
+  parts:['chip'],dir:[-.45,.7,.55],pad:2.5,
+  extras:[['RF probes','Ground-signal-ground, rated to at least 10 GHz. The pitch is fixed when the probe is made, so there is one each at 100, 150 and 200 µm, with one mounted at a time.'],['DC probes','Two tungsten needles for the heater pads.'],['Probe positioners','Three manual XYZ micropositioners with probe arms.'],['Probe platforms','Raised platforms beside the chip stage, so the positioners sit at chip height and clear the fiber array.'],['Calibration substrate','Covers 100 to 200 µm pitch.'],['Bias tee','Mini-Circuits ZX85-12G-S+. Combines DC bias and RF on one probe.'],['No carrier board','No PCB, connectors or wire bonding.']]},
+ {id:'drive-readout',name:'Drive, readout and compute',about:'Generates the drive signals, biases the modulators, digitizes what comes back and runs the experiment from the PC.',
+  parts:['zcu216','atten','detA','dcsrc','pc','monitor','usbhub','pm'],core:['zcu216','atten','detA'],dir:[-.45,.6,.7],
+  extras:[['RF driver amplifier','Mini-Circuits ZX60-V82-S+ (20 MHz to 6 GHz). Raises the RFSoC output for reverse-biased modulators.'],['RF low-noise amplifier','Mini-Circuits ZX60-83LN-S+ (0.5 to 8 GHz, 21 dB gain). Sits between the fast detector and an RFSoC input.'],['Bench supply for the amplifiers','Siglent SPD3303X-E triple-output linear supply. Its 5 V output powers both amplifiers; the two 32 V outputs are spare heater channels.'],['RF small parts','SMA cables and adapters from Mini-Circuits.'],['Second USB hub, network and USB cables','A second 7-port hub, a USB-to-Ethernet adapter, Cat6 and USB A-to-B cables.'],['Instruments left out at the start','No optical spectrum analyzer, network analyzer or source meter. Stepping the tunable laser and reading the power meter gives transmission spectra.']]},
+ {id:'imaging',name:'Imaging',about:'Shows you the chip, the probes and the fiber array: a 12× zoom lens and camera on a rigid rail with a manual XYZ stage, light sent down through the lens, and a side-view camera. All camera motion is by hand. The stand is drawn here as a microscope column.',
+  parts:['cerna','camera','lens','sidecam','osl2'],dir:[-.6,.35,.75],layers:['sight'],
+  extras:[['Field of view','With the 1.6 MP camera the zoom covers about 8.6 × 6.4 mm at the wide end and 0.7 × 0.5 mm at the tight end.'],['Side-view post set','A 12.7 mm post, post holder, base and right-angle clamp carry the side camera at chip height.'],['Smaller lens option','A 6.5× zoom (MVL6X3Z) costs less and is enough for larger pads.'],['Later upgrade','A motorized focus module clamps onto the same rail.'],['What this stand replaces','A microscope body with motorized X-Y and focus, a scientific camera and a motor controller. That first plan cost almost three times as much.']]},
+ {id:'general-setup',name:'General setup',about:'The table, enclosure, cart, power and safety items that everything else depends on. The final table is a 900 × 1500 mm breadboard on an active isolation frame, with the instruments on a cart beside it. The model shows the first 1800 × 1200 mm layout.',
+  parts:['table','air','enclosure','rack','ups','pstrip','eyewear'],dir:[-1330,1210,1920],layers:['enc','power'],
+  extras:[['Laser warning sign','A Class 3B sign at the door.'],['Laser registration','Register a Class 3B laser with your institution before first light.'],['Cable and fiber management','Touch-fastener straps and woven cable wrap. Fibers are routed loosely, never strapped tight.'],['Room air purifier','HEPA type with no ionizer, on the floor away from the table.'],['Fiber inspection scope and cleaning kit','A scope with a PM adapter, a cleaning kit, a click cleaner and a duster. Inspect and clean before every mating.']]}];
+const SECBY={};SECTIONS.forEach(s=>{SECBY[s.id]=s;s.parts.forEach(id=>{comps[id].sec=s;});});order.forEach(id=>{if(!comps[id].sec)console.error('part without a section: '+id);});
+/* quantities that the 3D meta does not carry */
+const QTY={pm:'2 interfaces + 2 sensors',fau:'2 (1 spare)',atten:'5 (3, 6, 10, 10 and 20 dB)',hwv:'2 (HWV3 and HWV5)',eyewear:'2 pairs',panel:'8 sleeves'};
+const MOUNT={adapter:'hdr50',ptc1:'adapter',hwv:'ptc1',chip:'hwv',max311:'riser',py005:'max311',holder:'py005',fau:'holder',camera:'cerna',lens:'camera',atten:'zcu216',kna:'keh3',kpc:'keh3',pc:'rack',monitor:'rack',dcsrc:'rack'};
+const MATE={};
+const NOSIZE={pstrip:1,enclosure:1};
+/* readable port names */
+const PN={usb:'USB',pwr:'Mains inlet',eth:'Ethernet',video:'Video',water1:'Coolant in',water2:'Coolant out',w1:'Coolant supply',w2:'Coolant return',vac1:'Vacuum zone 1',vac2:'Vacuum zone 2',vac3:'Vacuum center hole',tec:'TEC and sensor',
+  motor:'Motor',hv:'Piezo drive',hv1:'Piezo drive 1',hv2:'Piezo drive 2',sg:'Strain gauge',pz1:'Piezo X',pz2:'Piezo Y',pz3:'Piezo Z',opt:'Detector input',tail:'Pigtail bundle',park:'Parking sleeve',dc:'DC header',
+  plsz:'Focus motor',plsxy:'X-Y motor',m1:'Motor 1',m2:'Motor 2',m3:'Motor 3',joy:'Joystick',up:'Uplink to PC',inlet:'Input 1',inlet2:'Input 2',cord:'Cord, left strip',cord2:'Cord, right strip'};
+const PNC={'laser.out':'Fiber output','sld.out':'Fiber output','detA.out':'RF output','detB.out':'RF output','detA.in':'Fiber input','detB.in':'Fiber input','osa.in':'Fiber input','dcsrc.out':'Bias outputs','hwv.vac':'Hose barb','ptc1.pwr':'Power input','pump.in':'Vacuum inlet','fanout.in':'Pigtail bundle'};
+const PPAT=[[/^sma(\d+)$/,'SMA '],[/^dac(\d+)$/,'DAC '],[/^adc(\d+)$/,'ADC '],[/^u(\d+)$/,'Port '],[/^r(\d+)$/,'Outlet '],[/^t(\d+)$/,'Left strip, socket '],[/^s(\d+)$/,'Right strip, socket '],[/^in(\d+)$/,'Inlet '],[/^usb(\d+)$/,'USB '],[/^st(\d+)$/,'Stepper actuator '],[/^o(\d+)$/,'Output ']];
+function portName(id,p){if(PNC[id+'.'+p])return PNC[id+'.'+p];if(PN[p])return PN[p];let m;
+  if(id==='panel'&&(m=/^([ab])(\d)$/.exec(p)))return 'Channel '+m[2]+(m[1]==='a'?', array side':', instrument side');
+  if(id==='fanout'&&(m=/^o(\d)$/.exec(p)))return 'Fiber '+m[1];if(id==='atten'&&(m=/^o(\d)$/.exec(p)))return 'Attenuator '+m[1];
+  for(const q of PPAT){m=q[0].exec(p);if(m)return q[1]+m[1];}return p;}
+/* every port of a part, numbered, with the cable on it and where that cable goes */
+function portList(id){const c=comps[id];return Object.keys(c.ports).map((p,i)=>{let w=c.wires.find(x=>(x.a===id&&x.pa===p)||(x.b===id&&x.pb===p)),via='',other=null;
+    if(w)other=w.a===id?w.b:w.a;
+    return {n:i+1,p,name:portName(id,p),w:w||null,via,other};});}
+const sizeCache={};
+function sizeOf(id){if(id in sizeCache)return sizeCache[id];let out='';if(!NOSIZE[id]){const g=comps[id].g,inv=new THREE.Matrix4().copy(g.matrixWorld).invert(),b=new THREE.Box3(),m=new THREE.Matrix4(),v=V(0,0,0);
+    g.traverse(o=>{if(!o.isMesh||o.userData.decal||/Tube|Plane|Ring/.test(o.geometry.type))return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const bb=o.geometry.boundingBox;m.multiplyMatrices(inv,o.matrixWorld);
+      for(let i=0;i<8;i++){v.set(i&1?bb.max.x:bb.min.x,i&2?bb.max.y:bb.min.y,i&4?bb.max.z:bb.min.z).applyMatrix4(m);b.expandByPoint(v);}});
+    if(!b.isEmpty()){const z=b.getSize(V(0,0,0));out=[z.x,z.z,z.y].map(n=>Math.round(n)).join(' × ')+' mm';}}return sizeCache[id]=out;}
+
+/* ---------- highlight ----------
+   Hover: amber glow plus an amber outline. Selected: blue glow plus a blue outline, and its cables light up.
+   The outline is a back-face shell around each mesh, kept about two pixels thick at any zoom. */
+const hiCache={},glowing=new Set();
+function hiMat(base,keyName,col,inten,tint){const k=base.uuid+keyName;if(!hiCache[k]){const m=base.clone();m.emissive=new THREE.Color(col);m.emissiveIntensity=inten;if(tint!=null)m.color=new THREE.Color(tint);hiCache[k]=m;}return hiCache[k];}
+function glow(obj,keyName,col,inten,tint){obj.traverse(o=>{if(!o.isMesh||o.userData.proxy||o.userData.decal||o.userData.hull||o.userData.ghost||Array.isArray(o.material)||!o.material.emissive)return;
+  if(!o.userData.base)o.userData.base=o.material;o.material=hiMat(o.userData.base,keyName,col,inten,tint);glowing.add(o);});}
+const HOVC=0xff9426,SELC=0x2f6fe0;
+const hullMat={hov:new THREE.MeshBasicMaterial({color:HOVC,side:THREE.BackSide,fog:false,toneMapped:false}),sel:new THREE.MeshBasicMaterial({color:SELC,side:THREE.BackSide,fog:false,toneMapped:false})};
+const hulls={sel:null,hov:null};
+function setHull(kind,id){const old=hulls[kind];if(old&&old.id===id)return;if(old){scene.remove(old.g);hulls[kind]=null;}if(!id)return;
+  const src=comps[id].g,g=new THREE.Group(),items=[];src.updateWorldMatrix(true,true);
+  src.traverse(o=>{if(!o.isMesh||o.userData.proxy||o.userData.decal||!o.visible||o.material.transparent||/Tube|Plane|Ring/.test(o.geometry.type))return;
+    if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const h=new THREE.Mesh(o.geometry,hullMat[kind]);h.matrixAutoUpdate=false;h.raycast=function(){};h.userData.hull=true;g.add(h);items.push({h,o});});
+  scene.add(g);hulls[kind]={id,g,items,c:new THREE.Box3().setFromObject(src).getCenter(V(0,0,0))};}
+const _hs=new THREE.Vector3(),_hc=new THREE.Vector3(),_ha=new THREE.Matrix4(),_hb=new THREE.Matrix4();
+function updHulls(){for(const kind in hulls){const H=hulls[kind];if(!H)continue;H.g.visible=comps[H.id].g.visible;const t=Math.max(.3,camera.position.distanceTo(H.c)*(kind==='hov'?.0024:.0017));
+  H.items.forEach(it=>{const bb=it.o.geometry.boundingBox;bb.getSize(_hs);bb.getCenter(_hc);
+    _ha.makeTranslation(_hc.x,_hc.y,_hc.z);_hb.makeScale(1+2*t/Math.max(_hs.x,.5),1+2*t/Math.max(_hs.y,.5),1+2*t/Math.max(_hs.z,.5));_ha.multiply(_hb);_hb.makeTranslation(-_hc.x,-_hc.y,-_hc.z);_ha.multiply(_hb);
+    it.h.matrix.multiplyMatrices(it.o.matrixWorld,_ha);it.h.matrixWorld.copy(it.h.matrix);});}}
+let selected=null,selWire=null,hovered=null;
+function refreshGlow(){glowing.forEach(o=>{o.material=o.userData.base;});glowing.clear();
+  if(selected){glow(comps[selected].g,'sel',SELC,.3);comps[selected].wires.forEach(w=>w.parts.forEach(q=>glow(q,'wsel',WT[w.type].c,.75)));}
+  if(selWire)selWire.parts.forEach(q=>glow(q,'wsel',WT[selWire.type].c,.75));
+  if(hovered){if(hovered.comp)glow(comps[hovered.comp].g,'hov',HOVC,.34);else hovered.wire.parts.forEach(q=>glow(q,'whov',HOVC,.9,0xffb45e));}
+  setHull('sel',selected);setHull('hov',hovered&&hovered.comp?hovered.comp:null);
+  document.querySelectorAll('.part').forEach(b=>b.classList.toggle('hov',!!(hovered&&hovered.comp===b.dataset.id)));}
+function setHover(h){const same=(!h&&!hovered)||(h&&hovered&&h.comp===hovered.comp&&h.wire===hovered.wire);if(same)return;hovered=h;refreshGlow();}
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+let tagsOn=false,encOn=false,ghostHide=false,findTab=false,page={kind:'bench'};const tags={},tagPos={},narrow=window.matchMedia('(max-width:900px)');
+function setLayer(k,on){if(k==='enc'){encOn=on;enclosure.visible=on&&!(comps.enclosure.ghost&&ghostHide);}else if(k==='sight')sight.visible=on;else if(k==='tags')tagsOn=on;else layers[k].visible=on;const cb=$('ly-'+k);if(cb)cb.checked=on;}
+(function(){let h='';Object.keys(WT).forEach(k=>{h+='<label><input type="checkbox" id="ly-'+k+'" '+(k==='power'?'':'checked')+'><i class="sw" style="background:'+hex(WT[k].c)+'"></i>'+WT[k].n+'</label>';});
+  h+='<label><input type="checkbox" id="ly-enc">Enclosure</label><label><input type="checkbox" id="ly-sight">Sight lines</label><label><input type="checkbox" id="ly-tags">Name tags</label>';
+  $('layers').innerHTML=h;$('layers').addEventListener('change',e=>setLayer(e.target.id.slice(3),e.target.checked));})();
+(function(){const el=$('parts');
+  el.innerHTML=SECTIONS.map((s,i)=>'<div class="grp"><button class="grp-h" data-sec="'+s.id+'" title="Open this section"><i>'+(i+1)+'</i>'+esc(s.name)+'<span aria-hidden="true">›</span></button>'+s.parts.map(id=>'<button class="part" data-id="'+id+'"><i class="dot"></i>'+esc(comps[id].name)+'</button>').join('')+'</div>').join('');
+  el.addEventListener('click',e=>{const hb=e.target.closest('.grp-h');if(hb){go({kind:'sec',sec:SECBY[hb.dataset.sec]});return;}
+    const b=e.target.closest('.part');if(!b)return;const id=b.dataset.id;
+    if(page.kind==='part'){go({kind:'part',id});return;}
+    if(page.kind==='sec'&&comps[id].sec!==page.sec)go({kind:'sec',sec:comps[id].sec});
+    select(id);focusOn(id);});
+  el.addEventListener('mouseover',e=>{const b=e.target.closest('.part');setHover(b?{comp:b.dataset.id}:null);});
+  el.addEventListener('mouseleave',()=>setHover(null));
+  order.forEach(id=>{if(id==='table'||id==='enclosure'||id==='rack')return;const d=document.createElement('div');d.className='tag';d.textContent=comps[id].name;d.hidden=true;stage.appendChild(d);tags[id]=d;
+    const b=new THREE.Box3().setFromObject(comps[id].g),c=b.getCenter(V(0,0,0));c.y=b.max.y;tagPos[id]=c;});})();
+function applyRight(){const b=page.kind==='bench';$('rtabs').hidden=!b;$('pagebody').hidden=b;$('info').hidden=!b||findTab;$('finds').hidden=!b||!findTab;}
+function showTab(f){findTab=f;applyRight();$('tabInfo').setAttribute('aria-selected',String(!f));$('tabFind').setAttribute('aria-selected',String(f));}
+$('tabInfo').onclick=()=>showTab(false);$('tabFind').onclick=()=>showTab(true);
+$('nfind').textContent='('+FINDS.length+')';
+const KN={fix:'Correction',check:'Watch for',add:'Easy to miss'};
+$('finds').innerHTML='<p class="note" style="margin:0 0 10px">What placing and connecting everything to scale turned up. Click one to see it on the bench.</p>'+FINDS.map((f,i)=>'<button class="find" data-i="'+i+'"><span class="k k-'+f.k+'">'+KN[f.k]+'</span><b>'+esc(f.t)+'</b>'+esc(f.d)+'</button>').join('');
+$('finds').addEventListener('click',e=>{const b=e.target.closest('.find');if(!b)return;const f=FINDS[+b.dataset.i];if(f.layer)setLayer(f.layer,true);select(f.c,true);focusOn(f.c);});
+const H2='<h2 style="font-family:var(--f-display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 0 4px">';
+function infoEmpty(){const n=order.length;
+  $('info').innerHTML='<h3>Nothing selected</h3><p class="note" style="margin-top:0">Hover any part or cable to identify it. Click it for details and connections, or double-click to inspect it on its own. The numbered tabs open each group of parts.</p><dl><dt>Parts</dt><dd>'+n+' placed</dd><dt>Cables</dt><dd>'+wires.length+' routed</dd></dl><p class="note">Geometry is built from the Thorlabs and Precision Micro-Optics drawings and from catalog sizes. Vendor CAD was not available, so shapes are simplified and a few footprints are approximate.</p>';}
+function box(){}
+function select(id,keepTab){selected=id;selWire=null;document.querySelectorAll('.part').forEach(b=>b.classList.toggle('sel',b.dataset.id===id));
+  document.querySelectorAll('.pcard').forEach(b=>{const on=b.dataset.id===id;b.classList.toggle('sel',on);if(on&&!narrow.matches)b.scrollIntoView({block:'nearest'});});
+  if(!id){box(null);refreshGlow();infoEmpty();return;}
+  const c=comps[id];box(c.g);refreshGlow();
+  const cons=c.wires.map(w=>{const o=w.a===id?w.b:w.a;return '<button class="conn" data-id="'+o+'"><i class="sw" style="background:'+hex(WT[w.type].c)+'"></i><span>'+esc(w.label||WT[w.type].n)+' <span style="color:var(--muted)">↔ '+esc(comps[o].name)+'</span></span></button>';}).join('');
+  $('info').innerHTML='<h3>'+esc(c.name)+'</h3><div class="mono">'+esc(c.part)+'</div>'+
+   '<dl><dt>Vendor</dt><dd>'+esc(c.vendor)+'</dd><dt>Section</dt><dd>'+esc(c.sec.name)+'</dd><dt>Does</dt><dd>'+esc(c.role)+'</dd>'+(c.note?'<dt>Note</dt><dd>'+esc(c.note)+'</dd>':'')+'</dl>'+
+   '<div class="acts"><button class="btn pri" data-inspect="'+id+'">Inspect</button><button class="btn" data-sec="'+c.sec.id+'">Open its section</button></div>'+
+   (cons?H2+'Connections ('+c.wires.length+')</h2>'+cons:'<p class="note">No cables.</p>');
+  if(!keepTab)showTab(false);}
+$('info').addEventListener('click',e=>{const a=e.target.closest('[data-inspect],[data-sec]');if(a){go(a.dataset.inspect?{kind:'part',id:a.dataset.inspect}:{kind:'sec',sec:SECBY[a.dataset.sec]});return;}
+  const b=e.target.closest('.conn');if(b){select(b.dataset.id);focusOn(b.dataset.id);}});
+function selectWire(w){selected=null;selWire=w;document.querySelectorAll('.part').forEach(b=>b.classList.remove('sel'));box(null);refreshGlow();
+  $('info').innerHTML='<span class="pill"><i class="sw" style="background:'+hex(WT[w.type].c)+'"></i>'+WT[w.type].n+'</span><h3 style="margin-top:8px">'+esc(w.label||WT[w.type].n)+'</h3>'+
+   '<dl><dt>From</dt><dd><button class="conn" data-id="'+w.a+'">'+esc(comps[w.a].name)+'</button></dd><dt>To</dt><dd><button class="conn" data-id="'+w.b+'">'+esc(comps[w.b].name)+'</button></dd><dt>Routed</dt><dd>about '+(Math.round(w.len/50)*.05).toFixed(2)+' m as drawn</dd></dl>';showTab(false);}
+
+/* ---------- camera ---------- */
+let fly=null;const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function goTo(pos,tgt){if(reduce){camera.position.copy(pos);controls.target.copy(tgt);return;}fly={p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:tgt,s:performance.now()};}
+function focusOn(id){const b=new THREE.Box3().setFromObject(comps[id].g),c=b.getCenter(V(0,0,0)),s=b.getSize(V(0,0,0));
+  const d=Math.max(s.x,s.y,s.z)*1.9+160;const dir=camera.position.clone().sub(controls.target).normalize();if(dir.y<.25){dir.y=.35;dir.normalize();}goTo(c.clone().addScaledVector(dir,d),c);}
+/* frame a box from a fixed direction so it fills the stage at any aspect ratio */
+function fitBox(dir,mn,mx,pad,lo0){const c=V((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2),cs=[],cam=camera.clone(),d=dir.clone().normalize();
+  for(let i=0;i<8;i++)cs.push(V(i&1?mx[0]:mn[0],i&2?mx[1]:mn[1],i&4?mx[2]:mn[2]));let lo=lo0||200,hi=14000;
+  for(let k=0;k<22;k++){const m=(lo+hi)/2;cam.position.copy(c).addScaledVector(d,m);cam.lookAt(c);cam.updateMatrixWorld();let ok=true;
+    for(const q of cs){const p=q.clone().project(cam);if(Math.abs(p.x)>pad||Math.abs(p.y)>pad||p.z>1){ok=false;break;}}if(ok)hi=m;else lo=m;}
+  return [c.clone().addScaledVector(d,hi),c];}
+const VIEWS={Overview:()=>fitBox(V(-1330,1210,1920),[-900,-250,-640],[1520,770,640],.95),'Chip close-up':[V(-130,250,250),V(-15,122,0)],'Fiber path':[V(-640,400,520),V(-390,40,-40)],'RF path':[V(300,330,580),V(410,20,150)],Top:()=>fitBox(V(0,1,.1),[-900,0,-630],[1520,0,630],.95),Rack:()=>fitBox(V(1150,780,1500),[985,-800,-330],[1515,780,720],.93)};
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.v){let v=VIEWS[b.dataset.v];if(typeof v==='function')v=v();goTo(v[0].clone(),v[1].clone());}
+  else if(b.dataset.back)go({kind:'sec',sec:page.sec});
+  else if(b.dataset.fit){const v=viewFor(page,b.dataset.fit==='all');goTo(v[0],v[1]);}
+  else if(b.dataset.rest){ghostHide=!ghostHide;applyIsolation();renderToolbar();}});
+camera.position.set(-1150,1150,1900);controls.target.set(180,-60,-20);
+
+/* ---------- picking ---------- */
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let down=null,pend=null;
+function pick(e){const r=renderer.domElement.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObjects(scene.children,true);for(const h of hits){let o=h.object,vis=true;for(let q=o;q;q=q.parent)if(!q.visible)vis=false;if(!vis)continue;
+    if(o.userData.wire)return {wire:o.userData.wire};const ci=o.userData.comp;if(ci&&comps[ci]&&comps[ci].ghost)continue;if(ci==='table')return null;if(ci)return {comp:ci};}return null;}
+const tip=$('tip'),cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
+cv.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const h=pick(e);if(!h)select(null);else if(h.wire)selectWire(h.wire);else select(h.comp);});
+function hoverNow(){const e=pend;pend=null;if(!e)return;const h=pick(e);cv.style.cursor=h?'pointer':'grab';setHover(h);
+  if(!h){tip.hidden=true;return;}const r=stage.getBoundingClientRect();tip.hidden=false;tip.style.left=Math.min(e.clientX-r.left,r.width-240)+'px';tip.style.top=(e.clientY-r.top)+'px';
+  tip.innerHTML=h.wire?'<b>'+esc(WT[h.wire.type].n)+'</b><span>'+esc(comps[h.wire.a].name)+' ↔ '+esc(comps[h.wire.b].name)+'</span>':'<b>'+esc(comps[h.comp].name)+'</b><span>'+esc(comps[h.comp].part)+'</span>';}
+cv.addEventListener('pointermove',e=>{if(e.buttons){tip.hidden=true;return;}pend=e;});
+cv.addEventListener('pointerleave',()=>{pend=null;tip.hidden=true;setHover(null);});
+
+/* ---------- pages: whole bench, one per section, one per part ----------
+   A section page keeps its parts solid and fades everything else. A part page keeps one part solid and numbers its ports.
+   Only cables that touch a solid part are drawn. */
+const ghostMat=new THREE.MeshBasicMaterial({color:0x8a94a3,transparent:true,opacity:.08,depthWrite:false});
+function solidSet(){return page.kind==='sec'?page.set:page.kind==='part'?new Set([page.id].concat(MATE[page.id]||[])):null;}
+function applyIsolation(){const solid=solidSet();glowing.forEach(o=>{o.material=o.userData.base;});glowing.clear();
+  order.forEach(id=>{const c=comps[id],gh=!!solid&&!solid.has(id)&&id!=='table';
+    if(gh!==!!c.ghost){c.ghost=gh;c.g.traverse(o=>{if(!o.isMesh)return;
+      if(gh){if(!o.userData.base)o.userData.base=o.material;o.userData.cs=o.castShadow;o.userData.v0=o.visible;o.castShadow=false;o.userData.ghost=true;
+        if(o.userData.decal||Array.isArray(o.material))o.visible=false;else o.material=ghostMat;}
+      else{o.userData.ghost=false;o.castShadow=!!o.userData.cs;o.visible=o.userData.v0!==false;if(!Array.isArray(o.material))o.material=o.userData.base;}});}
+    c.g.visible=(id==='enclosure'?encOn:true)&&!(gh&&ghostHide);});
+  wires.forEach(w=>{const on=!solid||solid.has(w.a)||solid.has(w.b);w.parts.forEach(q=>{q.visible=on;});w.px.visible=on;});
+  refreshGlow();}
+/* a page can switch layers on while it is open; they go back to how they were when you leave */
+let forced={};
+const layerOn=k=>k==='enc'?encOn:k==='sight'?sight.visible:k==='tags'?tagsOn:layers[k].visible;
+function forceLayers(keys){for(const k in forced)setLayer(k,forced[k]);forced={};(keys||[]).forEach(k=>{forced[k]=layerOn(k);setLayer(k,true);});}
+function boxOf(ids){const b=new THREE.Box3();ids.forEach(id=>b.union(new THREE.Box3().setFromObject(comps[id].g)));return b;}
+function viewFor(p,all){if(p.kind==='bench')return VIEWS.Overview();
+  if(p.kind==='sec'){const s=p.sec,b=boxOf(all||!s.core?s.parts:s.core);return fitBox(V(s.dir[0],s.dir[1],s.dir[2]),b.min.toArray(),b.max.toArray(),s.pad||.8,110);}
+  const b=boxOf([p.id].concat(MATE[p.id]||[])),rk=comps[p.id].g.position.x>950;return fitBox(rk?V(-.75,.3,.55):V(-.45,.5,.75),b.min.toArray(),b.max.toArray(),.5,50);}
+const slug=p=>p.kind==='bench'?'bench':p.kind==='sec'?p.sec.id:'part-'+p.id;
+function parseHash(){let h='';try{h=decodeURIComponent(location.hash.slice(1));}catch(e){}
+  if(SECBY[h])return {kind:'sec',sec:SECBY[h]};if(h.indexOf('part-')===0&&comps[h.slice(5)])return {kind:'part',id:h.slice(5)};return {kind:'bench'};}
+function renderNav(){const cur=page.kind==='bench'?'bench':page.sec.id,nav=$('pages');
+  nav.innerHTML='<button data-p="bench"'+(cur==='bench'?' aria-current="page"':'')+'>Whole bench</button>'+SECTIONS.map((s,i)=>'<button data-p="'+s.id+'"'+(cur===s.id?' aria-current="page"':'')+'><i>'+(i+1)+'</i>'+esc(s.name)+'</button>').join('');
+  document.querySelectorAll('.grp-h').forEach(b=>b.classList.toggle('cur',b.dataset.sec===cur));
+  const a=nav.querySelector('[aria-current]');if(a&&(a.offsetLeft<nav.scrollLeft||a.offsetLeft+a.offsetWidth>nav.scrollLeft+nav.clientWidth))nav.scrollLeft=Math.max(0,a.offsetLeft-24);}
+$('pages').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.p==='bench'?{kind:'bench'}:{kind:'sec',sec:SECBY[b.dataset.p]});});
+function renderToolbar(){let h='';
+  if(page.kind==='bench')h=Object.keys(VIEWS).map(v=>'<button data-v="'+v+'">'+v+'</button>').join('');
+  else{const core=page.kind==='sec'&&page.sec.core;
+    if(page.kind==='part')h+='<button data-back="1">‹ '+esc(page.sec.name)+'</button>';
+    h+='<button data-fit="main">'+(core?'Main view':'Reset view')+'</button>'+(core?'<button data-fit="all">All '+page.sec.parts.length+' parts</button>':'');
+    h+='<button data-rest="1" aria-pressed="'+ghostHide+'">Rest of bench: '+(ghostHide?'hidden':'faded')+'</button>';}
+  $('views').innerHTML=h;}
+const findCards=list=>list.map(f=>'<button class="find" data-i="'+FINDS.indexOf(f)+'"><span class="k k-'+f.k+'">'+KN[f.k]+'</span><b>'+esc(f.t)+'</b>'+esc(f.d)+'</button>').join('');
+const cables=n=>n+(n===1?' cable':' cables');
+function secHTML(s){const n=SECTIONS.indexOf(s)+1,fs=FINDS.filter(f=>s.parts.indexOf(f.c)>=0);
+  let h='<div class="sec phead"><div class="eyebrow">Section '+n+' of '+SECTIONS.length+'</div><h3>'+esc(s.name)+'</h3><p class="about">'+esc(s.about)+'</p></div>';
+  h+='<div class="sec"><h2>Parts ('+s.parts.length+')</h2>'+s.parts.map(id=>{const c=comps[id];
+    return '<div class="pcard" data-id="'+id+'"><h4>'+esc(c.name)+'</h4><div class="mono">'+esc(c.part)+'</div><p>'+esc(c.role)+'</p>'+
+      '<p class="meta">'+[esc(c.vendor),QTY[id]?'qty '+esc(QTY[id]):'',cables(c.wires.length)].filter(Boolean).join(' · ')+'</p>'+
+      (c.note?'<p class="pnote">'+esc(c.note)+'</p>':'')+'<div class="acts"><button class="btn pri" data-inspect="'+id+'">Inspect</button></div></div>';}).join('')+'</div>';
+  if(s.extras&&s.extras.length)h+='<div class="sec"><h2>Also in this group, not drawn</h2><ul class="extras">'+s.extras.map(e=>'<li><b>'+esc(e[0])+'</b><small>'+esc(e[1])+'</small></li>').join('')+'</ul></div>';
+  if(fs.length)h+='<div class="sec"><h2>Findings in this section ('+fs.length+')</h2>'+findCards(fs)+'</div>';
+  return h;}
+function partHTML(id){const c=comps[id],s=c.sec,i=s.parts.indexOf(id),N=s.parts.length,L=portList(id),fs=FINDS.filter(f=>f.c===id),sz=sizeOf(id),up=MOUNT[id],dn=Object.keys(MOUNT).filter(k=>MOUNT[k]===id);
+  const link=x=>'<button class="lnk" data-inspect="'+x+'">'+esc(comps[x].name)+'</button>';
+  let h='<div class="sec phead"><button class="crumb" data-sec="'+s.id+'">‹ '+esc(s.name)+'</button><div class="eyebrow">Part '+(i+1)+' of '+N+'</div><h3>'+esc(c.name)+'</h3><div class="mono">'+esc(c.part)+'</div>'+
+    '<dl><dt>Vendor</dt><dd>'+esc(c.vendor)+'</dd>'+(QTY[id]?'<dt>Quantity</dt><dd>'+esc(QTY[id])+'</dd>':'')+
+    (sz?'<dt>Envelope</dt><dd>'+sz+' <span class="dim">W × D × H as drawn, connectors included. Approximate.</span></dd>':'')+(up?'<dt>Mounts on</dt><dd>'+link(up)+'</dd>':'')+(dn.length?'<dt>Carries</dt><dd>'+dn.map(link).join(', ')+'</dd>':'')+
+    '<dt>Does</dt><dd>'+esc(c.role)+'</dd>'+(c.note?'<dt>Note</dt><dd>'+esc(c.note)+'</dd>':'')+'</dl>'+
+    (N>1?'<div class="acts"><button class="btn" data-inspect="'+s.parts[(i+N-1)%N]+'">‹ Previous part</button><button class="btn" data-inspect="'+s.parts[(i+1)%N]+'">Next part ›</button></div>':'')+'</div>';
+  h+='<div class="sec"><h2>Ports and cables ('+L.filter(e=>e.w).length+' of '+L.length+' used)</h2>'+(L.length?'<p class="note" style="margin:0 0 8px">The numbers match the markers on the model. Click a row to follow that cable to the other end.</p>':'<p class="note" style="margin:0">No ports or cables. It is a mechanical part.</p>');
+  L.forEach(e=>{if(e.w)h+='<button class="prow" data-n="'+e.n+'" data-inspect="'+e.other+'"><span class="pb" style="--c:'+hex(WT[e.w.type].c)+'">'+e.n+'</span><span><b>'+esc(e.name)+'</b> · '+esc(WT[e.w.type].n)+' to '+esc(comps[e.other].name)+(e.via?', '+e.via:'')+
+      '<small>'+(e.w.label?esc(e.w.label)+' · ':'')+'about '+(Math.round(e.w.len/50)*.05).toFixed(2)+' m as drawn</small></span></button>';
+    else h+='<div class="prow" data-n="'+e.n+'"><span class="pb free">'+e.n+'</span><span><b>'+esc(e.name)+'</b> · <span class="dim">free</span></span></div>';});
+  h+='</div>';
+  if(fs.length)h+='<div class="sec"><h2>Findings about this part ('+fs.length+')</h2>'+findCards(fs)+'</div>';
+  return h;}
+function renderRight(){applyRight();const el=$('pagebody');el.innerHTML=page.kind==='bench'?'':page.kind==='sec'?secHTML(page.sec):partHTML(page.id);$('right').scrollTop=0;}
+/* numbered port markers on the model, part pages only */
+let badges=[];
+function renderBadges(){badges.forEach(b=>b.el.remove());badges=[];if(page.kind!=='part')return;
+  portList(page.id).forEach(e=>{const el=document.createElement('button');el.className='pb'+(e.w?'':' free');el.textContent=e.n;el.dataset.n=e.n;if(e.w){el.style.setProperty('--c',hex(WT[e.w.type].c));el.dataset.inspect=e.other;}
+    el.title=e.name+(e.w?' → '+comps[e.other].name:' (free)');el.hidden=true;stage.appendChild(el);badges.push({el,e,pos:port(page.id,e.p).p});});}
+function hoverPort(n){document.querySelectorAll('.pb.on,.prow.on').forEach(x=>x.classList.remove('on'));const b=n&&badges.find(x=>String(x.e.n)===String(n));
+  if(!b){setHover(null);return;}b.el.classList.add('on');const row=$('pagebody').querySelector('.prow[data-n="'+n+'"]');if(row)row.classList.add('on');setHover(b.e.w?{wire:b.e.w}:null);}
+function go(p,o){o=o||{};if(p.kind==='part')p.sec=comps[p.id].sec;if(p.kind==='sec')p.set=new Set(p.sec.parts);page=p;
+  hovered=null;tip.hidden=true;select(null,true);
+  forceLayers(p.kind==='bench'?null:(p.sec.layers||[]).concat(p.kind==='sec'?['tags']:[]));
+  applyIsolation();renderNav();renderToolbar();renderRight();renderBadges();
+  if(p.kind==='part')document.querySelectorAll('.part').forEach(b=>b.classList.toggle('sel',b.dataset.id===p.id));
+  const v=viewFor(p);if(o.first){camera.position.copy(v[0]);controls.target.copy(v[1]);}else{goTo(v[0],v[1]);if(narrow.matches)stage.scrollIntoView({block:'start'});}
+  try{const sl=slug(p);if(location.hash.slice(1)!==sl&&!(o.first&&p.kind==='bench'))location.hash=sl;}catch(e){}}
+window.addEventListener('hashchange',()=>{const p=parseHash();if(slug(p)!==slug(page))go(p);});
+$('pagebody').addEventListener('click',e=>{const a=e.target.closest('[data-inspect]');if(a){go({kind:'part',id:a.dataset.inspect});return;}
+  const sb=e.target.closest('[data-sec]');if(sb){go({kind:'sec',sec:SECBY[sb.dataset.sec]});return;}
+  const f=e.target.closest('.find');if(f){const fd=FINDS[+f.dataset.i];if(fd.layer)setLayer(fd.layer,true);select(fd.c,true);focusOn(fd.c);return;}
+  const c=e.target.closest('.pcard');if(c){select(c.dataset.id,true);focusOn(c.dataset.id);}});
+$('pagebody').addEventListener('mouseover',e=>{const r=e.target.closest('.prow');if(r){hoverPort(r.dataset.n);return;}const c=e.target.closest('.pcard');setHover(c?{comp:c.dataset.id}:null);});
+$('pagebody').addEventListener('mouseleave',()=>{hoverPort(null);});
+stage.addEventListener('mouseover',e=>{const b=e.target.closest('.pb');if(b)hoverPort(b.dataset.n);});
+stage.addEventListener('mouseout',e=>{if(e.target.closest('.pb'))hoverPort(null);});
+stage.addEventListener('click',e=>{const b=e.target.closest('.pb');if(b&&b.dataset.inspect)go({kind:'part',id:b.dataset.inspect});});
+cv.addEventListener('dblclick',e=>{const h=pick(e);if(h&&h.comp)go({kind:'part',id:h.comp});});
+
+/* ---------- self-check (used while building; safe to call from the console) ---------- */
+function diag(){const out={below:[],hits:[],bend:[],overlap:[]},ms=[];
+  order.forEach(id=>{if(id==='table'||id==='enclosure')return;comps[id].g.traverse(o=>{if(o.isMesh&&!o.userData.decal&&o.geometry.type!=='TubeGeometry'){o.geometry.computeBoundingBox();ms.push({id,b:new THREE.Box3().setFromObject(o),gb:o.geometry.boundingBox,inv:new THREE.Matrix4().copy(o.matrixWorld).invert()});}});});
+  ms.forEach(m=>{const c=m.b.getCenter(V(0,0,0));if(onTable(c.x,c.z)&&m.b.min.y<-.05&&m.b.max.y>-59&&m.b.max.y>0)out.below.push(m.id+' '+m.b.min.y.toFixed(1));});
+  wires.forEach(w=>{const seen={},n=w.pts.length;w.pts.forEach((q,i)=>{const near=Math.min(i,n-1-i)*7<46;
+      if(onTable(q.x,q.z)&&q.y<w.r-.2&&q.y>-60&&!seen.table){seen.table=1;out.hits.push(w.label+' | table @'+[q.x,q.y,q.z].map(v=>v.toFixed(0)));}
+      ms.forEach(m=>{if(seen[m.id])return;if((m.id===w.a||m.id===w.b)&&near)return;const s=w.r*.5;
+        if(q.x>m.b.min.x-s&&q.x<m.b.max.x+s&&q.y>m.b.min.y-s&&q.y<m.b.max.y+s&&q.z>m.b.min.z-s&&q.z<m.b.max.z+s){const l=q.clone().applyMatrix4(m.inv),g=m.gb;if(l.x<g.min.x-s||l.x>g.max.x+s||l.y<g.min.y-s||l.y>g.max.y+s||l.z<g.min.z-s||l.z>g.max.z+s)return;seen[m.id]=1;out.hits.push(w.label+' | '+m.id+' @'+[q.x,q.y,q.z].map(v=>v.toFixed(0)));}});});
+    if(w.type==='opm'||w.type==='osm'){let mn=1e9,at=null;for(let i=1;i<n-1;i++){const a=w.pts[i-1],b=w.pts[i],c=w.pts[i+1],ab=a.distanceTo(b),bc=b.distanceTo(c),ca=c.distanceTo(a);
+        const ar=b.clone().sub(a).cross(c.clone().sub(a)).length()/2;if(ar>1e-6){const R=ab*bc*ca/(4*ar);if(R<mn){mn=R;at=b;}}}
+      if(mn<25)out.bend.push(w.label+' | R='+mn.toFixed(0)+' @'+[at.x,at.y,at.z].map(v=>v.toFixed(0)));}});
+  /* cable through cable: crossings, and parallel runs that overlap */
+  out.cross=[];out.par=[];{const grid=new Map(),seenP={};
+    wires.forEach((w,wi)=>{for(let i=0;i<w.pts.length-1;i++){const k=sgKey(w.pts[i].x,w.pts[i].z);if(!grid.has(k))grid.set(k,[]);grid.get(k).push([wi,i]);}});
+    wires.forEach((w,wi)=>{const n=w.pts.length;for(let i=5;i<n-6;i++){const q=w.pts[i],q2=w.pts[i+1],t=q2.clone().sub(q).normalize();
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){const Lc=grid.get(sgKey(q.x+dx*SGC,q.z+dz*SGC));if(!Lc)continue;
+        Lc.forEach(e=>{if(e[0]<=wi)return;const o=wires[e[0]],j=e[1];if(j<5||j>o.pts.length-7)return;const b=o.pts[j],b2=o.pts[j+1],par=Math.abs(b2.clone().sub(b).normalize().dot(t))>.9,pk=wi+'/'+e[0]+par;if(seenP[pk])return;
+          const d=segClosest(q,q2,b,b2).d;if(d<(w.r+o.r)*(par?.7:.85)){seenP[pk]=1;out[par?'par':'cross'].push(w.label.slice(0,36)+' × '+o.label.slice(0,36)+' @'+[q.x,q.y,q.z].map(v=>v.toFixed(0))+' d='+d.toFixed(1));}});}}});}
+  const pr={};for(let i=0;i<ms.length;i++)for(let j=i+1;j<ms.length;j++){const a=ms[i],b=ms[j];if(a.id===b.id)continue;
+    const ox=Math.min(a.b.max.x,b.b.max.x)-Math.max(a.b.min.x,b.b.min.x),oy=Math.min(a.b.max.y,b.b.max.y)-Math.max(a.b.min.y,b.b.min.y),oz=Math.min(a.b.max.z,b.b.max.z)-Math.max(a.b.min.z,b.b.min.z);
+    const pen=Math.min(ox,oy,oz);if(pen>1.5){const k=a.id+'+'+b.id;pr[k]=Math.max(pr[k]||0,pen);}}
+  out.overlap=Object.keys(pr).map(k=>k+' '+pr[k].toFixed(1));return out;}
+
+/* ---------- theme, resize, loop ---------- */
+function theme(){const bg=new THREE.Color(css('--stage')||'#dfe3e9');scene.background=bg;scene.fog=new THREE.Fog(bg,4500,9500);floorMat.color.set(css('--floor')||'#c9ced6');ghostMat.color.set(css('--muted')||'#5b6675');}
+theme();window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(stage);resize();
+{const v=VIEWS.Overview();camera.position.copy(v[0]);controls.target.copy(v[1]);}
+const tv=V(0,0,0);
+function frame(){requestAnimationFrame(frame);
+  if(fly){const t=Math.min(1,(performance.now()-fly.s)/650),k=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;camera.position.lerpVectors(fly.p0,fly.p1,k);controls.target.lerpVectors(fly.t0,fly.t1,k);if(t>=1)fly=null;}
+  controls.update();if(pend)hoverNow();
+  const w=stage.clientWidth,h=stage.clientHeight;
+  /* name tags: nearest first, and a tag that would cover one already placed is left out */
+  const tagMode=!tagsOn||page.kind==='part'?0:page.kind==='sec'?2:1;
+  if(!tagMode){for(const id in tags)tags[id].hidden=true;}
+  else{const placed=[],list=[];for(const id in tags){if(tagMode===2&&!page.set.has(id)){tags[id].hidden=true;continue;}tv.copy(tagPos[id]).project(camera);list.push({id,x:tv.x,y:tv.y,z:(id===selected||(hovered&&hovered.comp===id))?-9:tv.z,vz:tv.z});}
+    list.sort((p,q)=>p.z-q.z).forEach(t=>{const d=tags[t.id];if(t.vz>1||Math.abs(t.x)>1||Math.abs(t.y)>1||!comps[t.id].g.visible){d.hidden=true;return;}
+      if(!d._w){d.hidden=false;d._w=d.offsetWidth||90;}const x=(t.x+1)/2*w,y=(1-t.y)/2*h,r=[x-d._w/2-2,y-28,x+d._w/2+2,y-4];
+      if(placed.some(p=>r[0]<p[2]&&r[2]>p[0]&&r[1]<p[3]&&r[3]>p[1])){d.hidden=true;return;}placed.push(r);d.hidden=false;d.style.left=x+'px';d.style.top=y+'px';});}
+  if(badges.length){const vis=[];badges.forEach(b=>{tv.copy(b.pos).project(camera);const on=!(tv.z>1||Math.abs(tv.x)>1.02||Math.abs(tv.y)>1.02);b.el.hidden=!on;if(on){b.x=(tv.x+1)/2*w;b.y=(1-tv.y)/2*h;vis.push(b);}});
+    for(let it=0;it<6;it++)for(let i=0;i<vis.length;i++)for(let j=i+1;j<vis.length;j++){const a=vis[i],c=vis[j];let dx=c.x-a.x,dy=c.y-a.y,d=Math.hypot(dx,dy);if(d>=22)continue;if(d<.01){dx=1;dy=0;d=1;}const k=(22-d)/2/d;a.x-=dx*k;a.y-=dy*k;c.x+=dx*k;c.y+=dy*k;}
+    vis.forEach(b=>{b.el.style.left=b.x+'px';b.el.style.top=b.y+'px';});}
+  updHulls();renderer.render(scene,camera);}
+infoEmpty();go(parseHash(),{first:true});frame();
+window.__bench={comps,wires,VIEWS,goTo,select,setLayer,setHover,camera,controls,diag,go,SECTIONS,SECBY,get page(){return page;}};
+})();
+</script>
+<article class="post" id="writeup">
+  <p class="eyebrow">Write-up</p>
+  <h1>A silicon-photonics probe station on a university budget</h1>
+  <p class="lede">A turnkey photonic probe station was beyond our budget, so we designed one from catalog parts. It tests bare chips at 1550 nm, is motorized only where it has to be, and can follow chips from different foundries. The model above shows every part and cable. This page explains the choices behind it.</p>
+  <p class="status">This is the design, before the build. Nothing here is a measured result. Sizes taken from catalog drawings are marked as estimates in the model.</p>
+
+  <h2>What the station has to do</h2>
+  <ul>
+    <li>Test bare silicon-photonic chips at 1550 nm, with light going in and out through vertical grating couplers.</li>
+    <li>Couple through one 8-channel polarization-maintaining fiber array with 127 µm pitch and an 8° polish.</li>
+    <li>Land one RF probe and two DC probes on the chip pads, so no chip needs wire bonding or a carrier board.</li>
+    <li>Drive modulators and read detectors up to about 5 GHz.</li>
+    <li>Hold the chip at a set temperature.</li>
+    <li>Take chips from more than one foundry, which means the fiber angle and the probe pitch can change.</li>
+  </ul>
+
+  <h2>The station in seven groups</h2>
+  <p>The numbered tabs in the model follow the same seven groups.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Group</th><th>What we chose</th></tr></thead>
+    <tbody>
+      <tr><td><i>1</i>Light and fiber</td><td>Tunable C-band laser, broadband source, 8-channel PM fiber array, and a patch panel with one sleeve per channel</td></tr>
+      <tr><td><i>2</i>Fiber positioning</td><td>Three-axis stage with stepper drives and closed-loop piezos, a pitch and yaw stage, and an auto-aligner</td></tr>
+      <tr><td><i>3</i>Chip stage</td><td>Motorized rotation stage, temperature-controlled breadboard, small vacuum mount and pump</td></tr>
+      <tr><td><i>4</i>Chip interface</td><td>One ground-signal-ground RF probe, two DC needles, three manual positioners</td></tr>
+      <tr><td><i>5</i>Drive and readout</td><td>RFSoC board, attenuators, driver amplifier, bias tee, fast photodetector, low-noise amplifier, bench supplies, power meters and a small PC</td></tr>
+      <tr><td><i>6</i>Imaging</td><td>12× zoom lens with light sent down through the lens, a USB camera on a rail with a manual XYZ stage, and a side-view camera</td></tr>
+      <tr><td><i>7</i>General setup</td><td>Breadboard on an active isolation frame, enclosure, instrument cart, UPS and laser eyewear</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Where the money goes</h2>
+  <div class="shares" role="img" aria-label="Approximate share of hardware cost by group: drive and readout 19 percent, fiber positioning 18, light and fiber 15, general setup 15, chip interface 12, imaging 12, chip stage 9.">
+    <div><span>Drive and readout</span><i style="width:100%"></i><b>19%</b></div>
+    <div><span>Fiber positioning</span><i style="width:94.7%"></i><b>18%</b></div>
+    <div><span>Light and fiber</span><i style="width:78.9%"></i><b>15%</b></div>
+    <div><span>General setup</span><i style="width:78.9%"></i><b>15%</b></div>
+    <div><span>Chip interface (probes)</span><i style="width:63.2%"></i><b>12%</b></div>
+    <div><span>Imaging</span><i style="width:63.2%"></i><b>12%</b></div>
+    <div><span>Chip stage</span><i style="width:47.4%"></i><b>9%</b></div>
+  </div>
+  <p class="cap">Approximate share of the hardware cost at catalog and academic prices. The probe share is an estimate.</p>
+  <p>No single group dominates. Most of the choices below are about keeping one group from taking over the budget.</p>
+
+  <h2>Nine choices that kept the cost down</h2>
+  <ol class="choices">
+    <li><div><b>One fiber array instead of two fiber probes.</b> Input and output both go through the same 8-channel array, so there is one positioner to buy and align, not two. The price is paid on the chip: every coupler of a device has to sit in one row at the array pitch.</div></li>
+    <li><div><b>Motorize only the fiber.</b> The fiber stage has stepper drives to travel between devices and piezos for the last 20 µm. The chip only rotates, to square its coupler row to the array. The camera is moved by hand.</div></li>
+    <li><div><b>Let a small controller hold the peak.</b> An auto-aligner dithers two piezo axes while it watches a loop-back channel, and keeps the coupling at its maximum. It costs one coupler pair on the chip and saves the manual peaking.</div></li>
+    <li><div><b>A zoom lens on a rail instead of a microscope.</b> A 12× zoom lens with a 1.6 MP camera covers about 8.6 × 6.4 mm at the wide end and 0.7 × 0.5 mm at the tight end. The light goes down through the lens, which is what makes a mirror-like chip surface show up. Our first plan, a motorized microscope, cost almost three times as much.</div></li>
+    <li><div><b>A second, cheap camera from the side.</b> With the array nearly vertical, its glass block sits right over the couplers and hides them from the top camera. A side view shows the gap between fiber and chip during the approach, which is what protects both.</div></li>
+    <li><div><b>A temperature-controlled breadboard instead of a thermal chuck.</b> The one we chose has its controller built in and is air-cooled, so there is no separate controller and no water chiller. A small vacuum mount on top holds the bare chip, with one tube to the pump.</div></li>
+    <li><div><b>An RFSoC board instead of a signal generator and a fast oscilloscope.</b> The RFSoC 4x2 gives 2 outputs at 9.85 GS/s and 4 inputs at 5 GS/s, and is programmed in Python. For academic buyers it costs about an eighth of the full evaluation kit. Small connectorized parts do the rest: attenuators, a driver amplifier, a bias tee and a low-noise amplifier.</div></li>
+    <li><div><b>Leave out the instruments you can live without at first.</b> There is no optical spectrum analyzer, network analyzer or source meter. Stepping the tunable laser and reading a power meter gives transmission spectra. The others can be added when a measurement needs them.</div></li>
+    <li><div><b>A breadboard on an isolation frame, and ordinary things from ordinary shops.</b> A 900 × 1500 mm breadboard on an active frame holds everything optical. Anything with a fan or a pump sits on a cart or the floor. The PC, UPS, power strips, cart and USB hubs come from a general retailer.</div></li>
+  </ol>
+
+  <h2>What drawing it in 3D caught</h2>
+  <p>Before buying, we placed every part and routed every cable to scale. That found problems a parts list hides. Each one is also listed under Design findings in the model.</p>
+  <ul>
+    <li><b>The heights did not match.</b> The chip surface ended up about 132 mm above the table and the fiber tip about 107 mm, so the fiber stage needs a riser of about 25 mm.</li>
+    <li><b>The fiber needs headroom.</b> At a safe 32 mm bend radius the pigtail arcs about 50 mm above the chip. The lens has to sit higher than that.</li>
+    <li><b>All four sides of the chip are taken.</b> Fibers on one, the camera stand on another, probes on the last two. The rotation-stage motor has to fit under a probe platform.</li>
+    <li><b>Cables hang off the rotating stage.</b> The vacuum tube and two cables turn with the chip. They need a strain-relief post, and rotation should stay within a few degrees.</li>
+    <li><b>Two parts with tapped holes cannot bolt together.</b> The temperature stage and the plate under it both have threads, so a thin joining plate goes between them.</li>
+    <li><b>USB ports and outlets run out.</b> Nine devices on the table need USB and about sixteen things need mains. Count both before you order.</li>
+  </ul>
+
+  <h2>Design your chip for the station</h2>
+  <ul>
+    <li>Put all grating couplers of a device in one row at 127 µm pitch, within 8 channels.</li>
+    <li>Add a loop-back pair to each row for the auto-aligner. That leaves 6 channels for signals.</li>
+    <li>Keep the pads away from the side where the fiber array comes in.</li>
+    <li>Pick a ground-signal-ground pad pitch that matches a probe you own. The pitch is fixed when the probe is made. We planned for 100, 150 and 200 µm.</li>
+    <li>Match the coupler angle to your array, or use a holder that can change angle. Ours can.</li>
+  </ul>
+
+  <h2>What it will not do</h2>
+  <ul>
+    <li>No edge coupling. It is built for vertical grating couplers.</li>
+    <li>RF stops at about 5 GHz, set by the board and the detector.</li>
+    <li>No calibrated S-parameters without a network analyzer.</li>
+    <li>No wafer-scale automation. The chip is placed by hand and the camera is moved by hand.</li>
+  </ul>
+
+  <h2>Laser safety</h2>
+  <p>The laser gives 17 dBm at 1550 nm, which is Class 3B and invisible. The design includes eyewear rated for the wavelength, a warning sign and an enclosure. Register the laser with your institution before first light; your laser safety officer has the final word on eyewear and interlocks.</p>
+
+  <h2>The parts</h2>
+  <p>Every part number is in the model. Open a numbered tab to see a group, or click a part to see what it does and what it connects to. <button class="lnk" id="toTop" type="button" style="border:0;background:none;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px">Back to the model ↑</button></p>
+
+  <p class="end">Shapes in the model are simplified from catalog drawings, and a few footprints are approximate. Part numbers are given so the design can be reproduced; check current specifications with each vendor before ordering.</p>
+</article>
+<script>
+(function(){var a=document.getElementById('toPost'),b=document.getElementById('toTop');
+  if(a)a.addEventListener('click',function(){document.getElementById('writeup').scrollIntoView({behavior:'smooth',block:'start'});});
+  if(b)b.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'});});})();
+</script>
+
+
+</body>
+</html>
